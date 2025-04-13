@@ -5,10 +5,21 @@ import jwt from "jsonwebtoken";
 export async function addUser(user) {
   const clientmongo = await getConnection();
 
-  // TODO Validar si el usuario existe
+  // Validar si el usuario ya existe
+  const existingUser = await clientmongo
+    .db("sample_tp2")
+    .collection("users")
+    .findOne({ email: user.email });
+
+  if (existingUser) {
+    throw new Error("El email ya está registrado");
+  }
+
+  // Encriptar la contraseña
   user.password = await bcryptjs.hash(user.password, 10);
 
-  const result = clientmongo
+  // Insertar el usuario
+  const result = await clientmongo
     .db("sample_tp2")
     .collection("users")
     .insertOne(user);
@@ -40,8 +51,8 @@ export async function findByCredential(email, password) {
 export async function generateAuthToken(user) {
   const token = await jwt.sign(
     { _id: user._id, email: user.email },
-    process.env.CLAVE_SECRETA,
-    { expiresIn: "1h" }
+    process.env.JWT_SECRET, // Cambiar CLAVE_SECRETA por JWT_SECRET
+    { expiresIn: "3h" }
   );
   return token;
 }

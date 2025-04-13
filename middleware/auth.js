@@ -1,14 +1,22 @@
 import jwt from "jsonwebtoken";
 
-async function auth(req, res, next) {
+const authMiddleware = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({ message: "No se proporcionó un token de autorización" });
+  }
+
+  const token = authHeader.split(" ")[1];
+  console.log("Token recibido:", token); // Añadir para depurar
   try {
-    const token = req.header("Authentication");
-    const payload = jwt.verify(token, process.env.CLAVE_SECRETA);
-    console.log(payload);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    console.log("Token decodificado:", decoded); // Añadir para depurar
+    req.user = decoded;
     next();
   } catch (error) {
-    res.status(401).send(error.message);
+    console.error("Error al verificar el token:", error.message); // Añadir para depurar
+    return res.status(401).json({ message: `Token inválido o expirado: ${error.message}` });
   }
-}
+};
 
-export default auth;
+export default authMiddleware;
