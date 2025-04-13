@@ -1,9 +1,7 @@
 import express from "express";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
-
-console.log("Usuario:", process.env.EMAIL_USER);
-console.log("Contraseña:", process.env.EMAIL_PASS ? "Definida" : "No definida");
+import { saveContact } from "../data/contacto.js";
 
 dotenv.config();
 const router = express.Router();
@@ -13,17 +11,14 @@ router.post("/", async (req, res) => {
 
   console.log("Datos recibidos en el backend:", req.body);
 
-  // Validaciones
   const errors = [];
 
-  // Validar nombre
   if (!name || typeof name !== "string") {
     errors.push("El nombre es obligatorio y debe ser una cadena de texto");
   } else if (name.length < 2 || name.length > 50) {
     errors.push("El nombre debe tener entre 2 y 50 caracteres");
   }
 
-  // Validar email
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!email || typeof email !== "string") {
     errors.push("El correo electrónico es obligatorio y debe ser una cadena de texto");
@@ -31,27 +26,27 @@ router.post("/", async (req, res) => {
     errors.push("El correo electrónico no tiene un formato válido");
   }
 
-  // Validar teléfono
-  const telefonoRegex = /^\+?[1-9]\d{6,14}$/;
+  const telefonoRegex = /^\+?[1-9]\d{7,14}$/;
   if (!telefono || typeof telefono !== "string") {
     errors.push("El teléfono es obligatorio y debe ser una cadena de texto");
   } else if (!telefonoRegex.test(telefono)) {
-    errors.push("El teléfono debe tener entre 7 y 15 dígitos y puede incluir un prefijo como '+54'");
+    errors.push("El teléfono debe tener entre 8 y 15 dígitos y puede incluir un prefijo como '+54'");
   }
 
-  // Validar mensaje
   if (!message || typeof message !== "string") {
     errors.push("El mensaje es obligatorio y debe ser una cadena de texto");
   } else if (message.length < 10 || message.length > 500) {
     errors.push("El mensaje debe tener entre 10 y 500 caracteres");
   }
 
-  // Si hay errores, devolverlos
   if (errors.length > 0) {
     return res.status(400).json({ message: errors.join("; ") });
   }
 
   try {
+    // Guardar el contacto en la base de datos
+    await saveContact({ name, email, telefono, message });
+
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
@@ -84,8 +79,8 @@ router.post("/", async (req, res) => {
 
     return res.status(200).json({ message: "Mensaje enviado con éxito" });
   } catch (error) {
-    console.error("Error al enviar el correo:", error);
-    return res.status(500).json({ message: "Error al enviar el correo" });
+    console.error("Error al procesar el contacto:", error);
+    return res.status(500).json({ message: "Error al procesar el contacto" });
   }
 });
 

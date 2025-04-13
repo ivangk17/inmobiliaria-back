@@ -2,19 +2,19 @@ import { ObjectId } from "mongodb";
 import getConnection from "./connection.js";
 import multer from "multer";
 import path from "path";
+import fs from "fs/promises";
 
 // Configuración de multer para subir imágenes
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, "public/uploads/"); // Carpeta donde se guardarán las imágenes
+    cb(null, "public/uploads/");
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, uniqueSuffix + path.extname(file.originalname)); // Nombre único para la imagen
+    cb(null, uniqueSuffix + path.extname(file.originalname));
   },
 });
 
-// Filtro para aceptar solo imágenes
 const fileFilter = (req, file, cb) => {
   const filetypes = /jpeg|jpg|png/;
   const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
@@ -27,15 +27,14 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
-// Configuración de multer para múltiples imágenes
 const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }, // Límite de 5MB por imagen
+  limits: { fileSize: 5 * 1024 * 1024 },
 });
 
 const DATABASE = process.env.DATABASE;
-const PROPIEDADES_COLECCTION = process.env.PROPIEDADES_COLECCTION;
+const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION; // Corregido typo
 
 // Mensajes de error
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
@@ -49,11 +48,10 @@ const MSG_ERROR_UBICACION_LONGITUD = "La ubicación debe tener entre 3 y 50 cara
 const MSG_ERROR_DESCRIPCION_LONGITUD = "La descripción debe tener entre 10 y 500 caracteres si se proporciona";
 const MSG_ERROR_CAMPO_BOOLEANO = "Los campos garage, enVenta y destacada deben ser booleanos";
 
-// Validaciones
+// Validaciones (duplicadas intencionalmente con el frontend para seguridad y experiencia del usuario)
 function validatePropiedad(propiedad, isUpdate = false) {
   const errors = [];
 
-  // Validar título
   if (!isUpdate || (isUpdate && propiedad.titulo)) {
     if (!propiedad.titulo || typeof propiedad.titulo !== "string") {
       errors.push("El título es obligatorio y debe ser una cadena de texto");
@@ -62,14 +60,12 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validar tipo (obligatorio)
   if (!isUpdate || (isUpdate && propiedad.tipo)) {
     if (!propiedad.tipo || typeof propiedad.tipo !== "string") {
       errors.push("El tipo de propiedad es obligatorio y debe ser una cadena de texto");
     }
   }
 
-  // Validar habitaciones
   if (!isUpdate || (isUpdate && propiedad.habitaciones !== undefined)) {
     if (propiedad.habitaciones === undefined || isNaN(propiedad.habitaciones)) {
       errors.push("El número de habitaciones es obligatorio y debe ser un número válido");
@@ -81,7 +77,6 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validar baños
   if (!isUpdate || (isUpdate && propiedad.banos !== undefined)) {
     if (propiedad.banos === undefined || isNaN(propiedad.banos)) {
       errors.push("El número de baños es obligatorio y debe ser un número válido");
@@ -93,7 +88,6 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validar superficie
   if (!isUpdate || (isUpdate && propiedad.superficie !== undefined)) {
     if (propiedad.superficie === undefined || isNaN(propiedad.superficie)) {
       errors.push("La superficie es obligatoria y debe ser un número válido");
@@ -105,7 +99,6 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validar ubicación
   if (!isUpdate || (isUpdate && propiedad.ubicacion)) {
     if (!propiedad.ubicacion || typeof propiedad.ubicacion !== "string") {
       errors.push("La ubicación es obligatoria y debe ser una cadena de texto");
@@ -114,28 +107,24 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validar garage
   if (!isUpdate || (isUpdate && propiedad.garage !== undefined)) {
     if (propiedad.garage === undefined || typeof propiedad.garage !== "boolean") {
       errors.push("El campo garage es obligatorio y debe ser un booleano");
     }
   }
 
-  // Validar enVenta
   if (!isUpdate || (isUpdate && propiedad.enVenta !== undefined)) {
     if (propiedad.enVenta === undefined || typeof propiedad.enVenta !== "boolean") {
       errors.push("El campo enVenta es obligatorio y debe ser un booleano");
     }
   }
 
-  // Validar descripción (opcional, pero con límites si se proporciona)
   if (propiedad.descripcion && typeof propiedad.descripcion === "string") {
     if (propiedad.descripcion.length < 10 || propiedad.descripcion.length > 500) {
       errors.push(MSG_ERROR_DESCRIPCION_LONGITUD);
     }
   }
 
-  // Validar destacada (opcional, pero debe ser booleano si se proporciona)
   if (propiedad.destacada !== undefined && typeof propiedad.destacada !== "boolean") {
     errors.push("El campo destacada debe ser un booleano si se proporciona");
   }
@@ -159,22 +148,18 @@ export async function addPropiedad(propiedad, imagenPrincipalPath, imagenesAdici
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
   };
 
-  // Log para depurar los datos recibidos
   console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalPath, imagenesAdicionalesPaths);
 
-  // Validar los datos
   const validationErrors = validatePropiedad(parsedPropiedad);
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join("; "));
   }
 
-  // Verificar si el título ya existe
   const propiedadExistente = await getTituloPropiedad(parsedPropiedad.titulo);
   if (propiedadExistente) {
     throw new Error(MSG_ERROR_NOMBRE_EXISTE);
   }
 
-  // Guardar la propiedad
   return guardarPropiedad(clientmongo, parsedPropiedad, imagenPrincipalPath, imagenesAdicionalesPaths);
 }
 
@@ -182,11 +167,11 @@ async function getTituloPropiedad(titulo) {
   const clientmongo = await getConnection();
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .findOne({ titulo });
 }
 
-function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
+async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
   const data = {
     titulo: propiedad.titulo,
     tipo: propiedad.tipo,
@@ -198,16 +183,16 @@ function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, imagenesA
     enVenta: propiedad.enVenta,
     descripcion: propiedad.descripcion,
     destacada: propiedad.destacada || false,
-    imagen: imagenPrincipalPath || "/propiedades/casa.png", // Imagen principal
-    imagenes: imagenesAdicionalesPaths || [], // Array de imágenes adicionales
+    imagen: imagenPrincipalPath || "/propiedades/casa.png",
+    imagenes: imagenesAdicionalesPaths || [],
+    createdAt: new Date(),
   };
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .insertOne(data);
 }
 
-// Actualizar una propiedad
 export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
   const clientmongo = await getConnection();
 
@@ -224,20 +209,43 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagen
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
   };
 
-  // Validar los datos (solo los campos que se proporcionan)
   const validationErrors = validatePropiedad(parsedPropiedad, true);
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join("; "));
   }
 
-  // Verificar si el título ya existe (si se proporciona un nuevo título)
   if (parsedPropiedad.titulo) {
     const propiedadExistente = await clientmongo
       .db(DATABASE)
-      .collection(PROPIEDADES_COLECCTION)
+      .collection(PROPIEDADES_COLLECTION)
       .findOne({ titulo: parsedPropiedad.titulo, _id: { $ne: new ObjectId(id) } });
     if (propiedadExistente) {
       throw new Error(MSG_ERROR_NOMBRE_EXISTE);
+    }
+  }
+
+  // Obtener la propiedad actual para manejar las imágenes
+  const currentPropiedad = await getPropiedad(id);
+  if (!currentPropiedad) {
+    throw new Error("Propiedad no encontrada");
+  }
+
+  // Eliminar imágenes antiguas si se suben nuevas
+  if (imagenPrincipalPath && currentPropiedad.imagen && currentPropiedad.imagen !== "/propiedades/casa.png") {
+    try {
+      await fs.unlink(`public${currentPropiedad.imagen}`);
+    } catch (error) {
+      console.error("Error al eliminar imagen principal antigua:", error);
+    }
+  }
+
+  if (imagenesAdicionalesPaths && currentPropiedad.imagenes && currentPropiedad.imagenes.length > 0) {
+    for (const oldImage of currentPropiedad.imagenes) {
+      try {
+        await fs.unlink(`public${oldImage}`);
+      } catch (error) {
+        console.error("Error al eliminar imagen adicional antigua:", error);
+      }
     }
   }
 
@@ -257,11 +265,10 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagen
 
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .updateOne({ _id: new ObjectId(id) }, { $set: updateFields });
 }
 
-// Obtener propiedades por filtros
 export async function getPropiedadesByFilters(filtros) {
   const clientmongo = await getConnection();
   const query = {};
@@ -310,7 +317,7 @@ export async function getPropiedadesByFilters(filtros) {
   try {
     return await clientmongo
       .db(DATABASE)
-      .collection(PROPIEDADES_COLECCTION)
+      .collection(PROPIEDADES_COLLECTION)
       .find(query)
       .toArray();
   } catch (error) {
@@ -319,47 +326,64 @@ export async function getPropiedadesByFilters(filtros) {
   }
 }
 
-// Listar propiedades
 export async function listarPropiedades() {
   const clientmongo = await getConnection();
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .find()
     .toArray();
 }
 
-// Obtener una propiedad
 export async function getPropiedad(id) {
   const clientmongo = await getConnection();
   const propiedad = await clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .findOne({ _id: new ObjectId(id) });
+  if (!propiedad) {
+    throw new Error("Propiedad no encontrada");
+  }
   return propiedad;
 }
 
-// Borrar una propiedad
 export async function deletePropiedad(id) {
   const clientmongo = await getConnection();
+
+  const propiedad = await getPropiedad(id);
+  if (propiedad.imagen && propiedad.imagen !== "/propiedades/casa.png") {
+    try {
+      await fs.unlink(`public${propiedad.imagen}`);
+    } catch (error) {
+      console.error("Error al eliminar imagen principal:", error);
+    }
+  }
+  if (propiedad.imagenes && propiedad.imagenes.length > 0) {
+    for (const image of propiedad.imagenes) {
+      try {
+        await fs.unlink(`public${image}`);
+      } catch (error) {
+        console.error("Error al eliminar imagen adicional:", error);
+      }
+    }
+  }
+
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .deleteOne({ _id: new ObjectId(id) });
 }
 
-// Obtener propiedades destacadas (máximo 3)
 export async function getPropiedadesDestacadas() {
   const clientmongo = await getConnection();
   return clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .find({ destacada: true })
     .limit(3)
     .toArray();
 }
 
-// Cambiar el estado de destacada de una propiedad
 export async function cambiarPropiedadDestacada(id, destacada) {
   const clientmongo = await getConnection();
 
@@ -370,7 +394,7 @@ export async function cambiarPropiedadDestacada(id, destacada) {
   if (destacada) {
     const destacadasCount = await clientmongo
       .db(DATABASE)
-      .collection(PROPIEDADES_COLECCTION)
+      .collection(PROPIEDADES_COLLECTION)
       .countDocuments({ destacada: true });
     if (destacadasCount >= 3) {
       throw new Error("No se pueden destacar más de 3 propiedades.");
@@ -379,7 +403,7 @@ export async function cambiarPropiedadDestacada(id, destacada) {
 
   const propiedadExistente = await clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .findOne({ _id: new ObjectId(id) });
 
   if (!propiedadExistente) {
@@ -388,16 +412,14 @@ export async function cambiarPropiedadDestacada(id, destacada) {
 
   const result = await clientmongo
     .db(DATABASE)
-    .collection(PROPIEDADES_COLECCTION)
+    .collection(PROPIEDADES_COLLECTION)
     .findOneAndUpdate(
       { _id: new ObjectId(id) },
       { $set: { destacada } },
       { returnDocument: "after" }
     );
 
-  const updatedPropiedad = result;
-  return updatedPropiedad;
+  return result;
 }
 
-// Exportar el middleware de multer
 export { upload };
