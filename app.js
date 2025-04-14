@@ -6,7 +6,8 @@ import propiedadesrouter from "./routes/propiedades.js";
 import contactoRoutes from "./routes/contacto.js";
 import winston from "winston";
 import { closeConnection } from "./data/connection.js";
-import path from "path"; // Agregamos path para manejar rutas
+import getConnection from "./data/connection.js"; // 👈 IMPORTANTE: esto conecta con Mongo
+import path from "path";
 
 const logger = winston.createLogger({
   level: "info",
@@ -25,62 +26,64 @@ if (process.env.NODE_ENV !== "production") {
   );
 }
 
-const PORT = process.env.PORT || 3000;
-const app = express();
+// ⚠️ CONECTAMOS CON MONGO ANTES DE LEVANTAR EL SERVIDOR
+getConnection().then(() => {
+  const PORT = process.env.PORT || 3000;
+  const app = express();
 
-const allowedOrigins = [
-  "http://localhost:3001",
-  "http://localhost:3000", // Agregamos el origen del frontend
-  process.env.FRONTEND_URL,
-].filter(Boolean);
+  const allowedOrigins = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    process.env.FRONTEND_URL,
+  ].filter(Boolean);
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS"));
-      }
-    },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    credentials: true,
-  })
-);
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error("Not allowed by CORS"));
+        }
+      },
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+      credentials: true,
+    })
+  );
 
-app.options("*", cors());
+  app.options("*", cors());
 
-// Servir archivos estáticos desde la carpeta public/uploads en la ruta /uploads
-app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads")));
+  app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads")));
+  app.use(express.static(path.join(process.cwd(), "public")));
 
-// Servir otros archivos estáticos desde public (como antes)
-app.use(express.static(path.join(process.cwd(), "public")));
+  app.use(express.json());
+  app.use("/api/users", usersRouter);
+  app.use("/api/propiedades", propiedadesrouter);
+  app.use("/api/contacto", contactoRoutes);
 
-app.use(express.json());
-app.use("/api/users", usersRouter);
-app.use("/api/propiedades", propiedadesrouter);
-app.use("/api/contacto", contactoRoutes);
+  app.use((err, req, res, next) => {
+    logger.error(err.stack);
+    res.status(500).json({ message: "Error interno del servidor" });
+  });
 
-app.use((err, req, res, next) => {
-  logger.error(err.stack);
-  res.status(500).json({ message: "Error interno del servidor" });
-});
+  const server = app.listen(PORT, () => {
+    logger.info(`Servidor Web en el puerto: ${PORT}`);
+  });
 
-const server = app.listen(PORT, () => {
-  logger.info(`Servidor Web en el puerto: ${PORT}`);
-});
+  process.on("SIGINT", async () => {
+    logger.info("Cerrando servidor...");
+    server.close();
+    await closeConnection();
+    process.exit(0);
+  });
 
-process.on("SIGINT", async () => {
-  logger.info("Cerrando servidor...");
-  server.close();
-  await closeConnection();
-  process.exit(0);
-});
-
-process.on("SIGTERM", async () => {
-  logger.info("Cerrando servidor...");
-  server.close();
-  await closeConnection();
-  process.exit(0);
+  process.on("SIGTERM", async () => {
+    logger.info("Cerrando servidor...");
+    server.close();
+    await closeConnection();
+    process.exit(0);
+  });
+}).catch((err) => {
+  console.error("❌ No se pudo conectar a MongoDB:", err.message);
 });
