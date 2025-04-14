@@ -35,6 +35,7 @@ getConnection().then(() => {
     "http://localhost:3000",
     "http://localhost:3001",
     "https://inmobiliaria-front-gt1cayrc7-ivangk17s-projects.vercel.app",
+    "https://inmobiliaria-front-nu.vercel.app",
     process.env.FRONTEND_URL,
   ].filter(Boolean);
 
