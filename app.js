@@ -5,7 +5,8 @@ import usersRouter from "./routes/users.js";
 import propiedadesrouter from "./routes/propiedades.js";
 import contactoRoutes from "./routes/contacto.js";
 import winston from "winston";
-import { closeConnection } from "./data/connection.js"; // Asegurado que la ruta y extensión sean correctas
+import { closeConnection } from "./data/connection.js";
+import path from "path"; // Agregamos path para manejar rutas
 
 const logger = winston.createLogger({
   level: "info",
@@ -29,6 +30,7 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:3001",
+  "http://localhost:3000", // Agregamos el origen del frontend
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -49,7 +51,12 @@ app.use(
 
 app.options("*", cors());
 
-app.use(express.static("public"));
+// Servir archivos estáticos desde la carpeta public/uploads en la ruta /uploads
+app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads")));
+
+// Servir otros archivos estáticos desde public (como antes)
+app.use(express.static(path.join(process.cwd(), "public")));
+
 app.use(express.json());
 app.use("/api/users", usersRouter);
 app.use("/api/propiedades", propiedadesrouter);
