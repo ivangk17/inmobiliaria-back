@@ -20,6 +20,10 @@ const uploadMiddleware = upload.fields([
   { name: "imagenesAdicionales", maxCount: 5 },
 ]);
 
+propiedadesrouter.options("/crearPropiedad", (req, res) => {
+  res.status(200).end(); // Responde con 200 OK para permitir la solicitud POST
+});
+
 propiedadesrouter.post(
   "/crearPropiedad",
   authMiddleware,

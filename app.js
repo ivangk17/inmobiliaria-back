@@ -45,11 +45,12 @@ getConnection().then(() => {
   app.use(
     cors({
       origin: (origin, callback) => {
-        console.log("Solicitud recibida desde origen:", origin); // Depuración
+        console.log("Solicitud recibida desde origen:", origin);
+        console.log("Método de la solicitud:", origin ? "OPTIONS" : "Directa");
         if (!origin || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else {
-          console.log("Origen no permitido por CORS:", origin); // Depuración
+          console.log("Origen no permitido por CORS:", origin);
           callback(new Error("Not allowed by CORS"));
         }
       },
