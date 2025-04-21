@@ -46,7 +46,7 @@ getConnection().then(() => {
     cors({
       origin: (origin, callback) => {
         console.log("Solicitud recibida desde origen:", origin);
-        console.log("Método de la solicitud:", origin ? "OPTIONS" : "Directa");
+        console.log("Método de la solicitud:", req.method); // Mostrar el método (OPTIONS, POST, etc.)
         if (!origin || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else {
@@ -61,7 +61,6 @@ getConnection().then(() => {
   );
 
   app.use(express.static(path.join(process.cwd(), "public")));
-
   app.use(express.json());
   app.use("/api/users", usersRouter);
   app.use("/api/propiedades", propiedadesrouter);
