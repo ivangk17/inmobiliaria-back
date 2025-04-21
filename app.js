@@ -39,14 +39,15 @@ getConnection().then(() => {
     process.env.FRONTEND_URL,
   ].filter(Boolean);
 
-  // Depuración: Registrar los orígenes permitidos
+  // Depuración: Registrar los orígenes permitidos al iniciar el servidor
   console.log("Orígenes permitidos:", allowedOrigins);
 
+  // Configuración de CORS
   app.use(
     cors({
       origin: (origin, callback) => {
+        // Depuración: Registrar el origen de la solicitud
         console.log("Solicitud recibida desde origen:", origin);
-        console.log("Método de la solicitud:", req.method); // Mostrar el método (OPTIONS, POST, etc.)
         if (!origin || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else {
@@ -59,6 +60,16 @@ getConnection().then(() => {
       credentials: true,
     })
   );
+
+  // Middleware para depurar el método de la solicitud
+  app.use((req, res, next) => {
+    console.log("Método de la solicitud:", req.method);
+    console.log("Ruta solicitada:", req.path);
+    next();
+  });
+
+  // Manejo explícito de solicitudes OPTIONS para todas las rutas
+  app.options("*", cors());
 
   app.use(express.static(path.join(process.cwd(), "public")));
   app.use(express.json());

@@ -15,18 +15,21 @@ import { param } from "express-validator";
 
 const propiedadesrouter = express.Router();
 
+// Definimos uploadMiddleware aquí para usarlo solo en el manejador POST
 const uploadMiddleware = upload.fields([
   { name: "imagenPrincipal", maxCount: 1 },
   { name: "imagenesAdicionales", maxCount: 5 },
 ]);
 
-
 // Endpoint POST para crear propiedad
-propiedadesrouter.post(
-  "/crearPropiedad",
-  authMiddleware,
-  uploadMiddleware,
-  async (req, res) => {
+propiedadesrouter.post("/crearPropiedad", authMiddleware, async (req, res) => {
+  // Aplicamos uploadMiddleware solo para solicitudes POST
+  uploadMiddleware(req, res, async (err) => {
+    if (err) {
+      console.error("Error en uploadMiddleware:", err);
+      return res.status(400).json({ message: err.message });
+    }
+
     try {
       console.log("Solicitud recibida:", req.body, req.files);
       const imagenPrincipalFile = req.files["imagenPrincipal"]
@@ -41,14 +44,15 @@ propiedadesrouter.post(
       console.error("Error al crear la propiedad:", error);
       res.status(400).json({ message: error.message });
     }
-  }
-);
+  });
+});
 
 propiedadesrouter.get("/listarPropiedades", async (req, res) => {
   try {
     const result = await listarPropiedades();
     res.json(result);
   } catch (error) {
+    console.error("Error al listar propiedades:", error);
     res.status(400).json({ message: error.message });
   }
 });
@@ -61,6 +65,7 @@ propiedadesrouter.get(
       const result = await getPropiedad(req.params.id);
       res.json(result);
     } catch (error) {
+      console.error("Error al obtener la propiedad:", error);
       res.status(400).json({ message: error.message });
     }
   }
@@ -69,36 +74,45 @@ propiedadesrouter.get(
 propiedadesrouter.put(
   "/actualizarPropiedad/:id",
   authMiddleware,
-  uploadMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
-    try {
-      const imagenPrincipalFile = req.files["imagenPrincipal"]
-        ? req.files["imagenPrincipal"][0]
-        : null;
-      const imagenesAdicionalesFiles = req.files["imagenesAdicionales"]
-        ? req.files["imagenesAdicionales"]
-        : null;
-      const result = await updatePropiedad(
-        req.params.id,
-        req.body,
-        imagenPrincipalFile,
-        imagenesAdicionalesFiles
-      );
-      res.json(result);
-    } catch (error) {
-      res.status(400).json({ message: error.message });
-    }
+    uploadMiddleware(req, res, async (err) => {
+      if (err) {
+        console.error("Error en uploadMiddleware:", err);
+        return res.status(400).json({ message: err.message });
+      }
+
+      try {
+        const imagenPrincipalFile = req.files["imagenPrincipal"]
+          ? req.files["imagenPrincipal"][0]
+          : null;
+        const imagenesAdicionalesFiles = req.files["imagenesAdicionales"]
+          ? req.files["imagenesAdicionales"]
+          : null;
+        const result = await updatePropiedad(
+          req.params.id,
+          req.body,
+          imagenPrincipalFile,
+          imagenesAdicionalesFiles
+        );
+        res.json(result);
+      } catch (error) {
+        console.error("Error al actualizar la propiedad:", error);
+        res.status(400).json({ message: error.message });
+      }
+    });
   }
 );
 
 propiedadesrouter.get("/propiedadesfiltros", async (req, res) => {
   try {
+    console.log("Filtros recibidos:", req.query);
     const filtros = req.query;
     const propiedades = await getPropiedadesByFilters(filtros);
+    console.log("Propiedades encontradas:", propiedades);
     res.json(propiedades);
   } catch (error) {
-    console.error("Error en el servidor:", error);
+    console.error("Error al obtener propiedades por filtros:", error);
     res.status(500).json({ message: "Error al obtener propiedades por filtros" });
   }
 });
@@ -112,6 +126,7 @@ propiedadesrouter.delete(
       const result = await deletePropiedad(req.params.id);
       res.json(result);
     } catch (error) {
+      console.error("Error al borrar la propiedad:", error);
       res.status(400).json({ message: error.message });
     }
   }
@@ -122,6 +137,7 @@ propiedadesrouter.get("/destacadas", async (req, res) => {
     const propiedadesDestacadas = await getPropiedadesDestacadas();
     res.json(propiedadesDestacadas);
   } catch (error) {
+    console.error("Error al obtener propiedades destacadas:", error);
     res.status(400).json({ message: error.message });
   }
 });
@@ -136,6 +152,7 @@ propiedadesrouter.put(
       const propiedad = await cambiarPropiedadDestacada(req.params.id, destacada);
       res.json(propiedad);
     } catch (error) {
+      console.error("Error al cambiar la propiedad destacada:", error);
       res.status(400).json({ message: error.message });
     }
   }
