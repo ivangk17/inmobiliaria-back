@@ -1,9 +1,8 @@
 import { ObjectId } from "mongodb";
 import getConnection from "./connection.js";
 import multer from "multer";
-import cloudinary from "../cloudinary.js"; // Ajusta la ruta según donde guardaste el archivo
+import cloudinary from "./cloudinary.js";
 
-// Configuración de multer para manejar imágenes en memoria (no guardarlas en disco)
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
