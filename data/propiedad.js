@@ -2,7 +2,7 @@ import { ObjectId } from "mongodb";
 import getConnection from "./connection.js";
 import multer from "multer";
 import cloudinary from "./cloudinary.js";
-
+import path from "path";
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
