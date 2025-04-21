@@ -1,19 +1,10 @@
 import { ObjectId } from "mongodb";
 import getConnection from "./connection.js";
 import multer from "multer";
-import path from "path";
-import fs from "fs/promises";
+import cloudinary from "../cloudinary.js"; // Ajusta la ruta según donde guardaste el archivo
 
-// Configuración de multer para subir imágenes
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, "public/uploads/");
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
-  },
-});
+// Configuración de multer para manejar imágenes en memoria (no guardarlas en disco)
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const filetypes = /jpeg|jpg|png/;
@@ -34,7 +25,7 @@ const upload = multer({
 });
 
 const DATABASE = process.env.DATABASE;
-const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION; // Corregido typo
+const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
 // Mensajes de error
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
@@ -48,7 +39,7 @@ const MSG_ERROR_UBICACION_LONGITUD = "La ubicación debe tener entre 3 y 50 cara
 const MSG_ERROR_DESCRIPCION_LONGITUD = "La descripción debe tener entre 10 y 500 caracteres si se proporciona";
 const MSG_ERROR_CAMPO_BOOLEANO = "Los campos garage, enVenta y destacada deben ser booleanos";
 
-// Validaciones (duplicadas intencionalmente con el frontend para seguridad y experiencia del usuario)
+// Validaciones
 function validatePropiedad(propiedad, isUpdate = false) {
   const errors = [];
 
@@ -132,7 +123,7 @@ function validatePropiedad(propiedad, isUpdate = false) {
   return errors;
 }
 
-export async function addPropiedad(propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
+export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdicionalesFiles) {
   const clientmongo = await getConnection();
 
   const parsedPropiedad = {
@@ -148,7 +139,7 @@ export async function addPropiedad(propiedad, imagenPrincipalPath, imagenesAdici
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
   };
 
-  console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalPath, imagenesAdicionalesPaths);
+  console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
 
   const validationErrors = validatePropiedad(parsedPropiedad);
   if (validationErrors.length > 0) {
@@ -160,7 +151,41 @@ export async function addPropiedad(propiedad, imagenPrincipalPath, imagenesAdici
     throw new Error(MSG_ERROR_NOMBRE_EXISTE);
   }
 
-  return guardarPropiedad(clientmongo, parsedPropiedad, imagenPrincipalPath, imagenesAdicionalesPaths);
+  // Subir imagen principal a Cloudinary
+  let imagenPrincipalUrl = null;
+  if (imagenPrincipalFile) {
+    const result = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { folder: "propiedades" },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(imagenPrincipalFile.buffer);
+    });
+    imagenPrincipalUrl = result.secure_url;
+  }
+
+  // Subir imágenes adicionales a Cloudinary
+  const imagenesAdicionalesUrls = [];
+  if (imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0) {
+    for (const file of imagenesAdicionalesFiles) {
+      const result = await new Promise((resolve, reject) => {
+        const uploadStream = cloudinary.uploader.upload_stream(
+          { folder: "propiedades" },
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
+          }
+        );
+        uploadStream.end(file.buffer);
+      });
+      imagenesAdicionalesUrls.push(result.secure_url);
+    }
+  }
+
+  return guardarPropiedad(clientmongo, parsedPropiedad, imagenPrincipalUrl, imagenesAdicionalesUrls);
 }
 
 async function getTituloPropiedad(titulo) {
@@ -171,7 +196,7 @@ async function getTituloPropiedad(titulo) {
     .findOne({ titulo });
 }
 
-async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
+async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalUrl, imagenesAdicionalesUrls) {
   const data = {
     titulo: propiedad.titulo,
     tipo: propiedad.tipo,
@@ -183,8 +208,8 @@ async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, ima
     enVenta: propiedad.enVenta,
     descripcion: propiedad.descripcion,
     destacada: propiedad.destacada || false,
-    imagen: imagenPrincipalPath || "/propiedades/casa.png",
-    imagenes: imagenesAdicionalesPaths || [],
+    imagen: imagenPrincipalUrl || "/propiedades/casa.png",
+    imagenes: imagenesAdicionalesUrls || [],
     createdAt: new Date(),
   };
   return clientmongo
@@ -193,7 +218,7 @@ async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalPath, ima
     .insertOne(data);
 }
 
-export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagenesAdicionalesPaths) {
+export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagenesAdicionalesFiles) {
   const clientmongo = await getConnection();
 
   const parsedPropiedad = {
@@ -224,28 +249,44 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagen
     }
   }
 
-  // Obtener la propiedad actual para manejar las imágenes
+  // Obtener la propiedad actual
   const currentPropiedad = await getPropiedad(id);
   if (!currentPropiedad) {
     throw new Error("Propiedad no encontrada");
   }
 
-  // Eliminar imágenes antiguas si se suben nuevas
-  if (imagenPrincipalPath && currentPropiedad.imagen && currentPropiedad.imagen !== "/propiedades/casa.png") {
-    try {
-      await fs.unlink(`public${currentPropiedad.imagen}`);
-    } catch (error) {
-      console.error("Error al eliminar imagen principal antigua:", error);
-    }
+  // Subir nueva imagen principal a Cloudinary (si se proporciona)
+  let imagenPrincipalUrl = currentPropiedad.imagen;
+  if (imagenPrincipalFile) {
+    const result = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { folder: "propiedades" },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(imagenPrincipalFile.buffer);
+    });
+    imagenPrincipalUrl = result.secure_url;
   }
 
-  if (imagenesAdicionalesPaths && currentPropiedad.imagenes && currentPropiedad.imagenes.length > 0) {
-    for (const oldImage of currentPropiedad.imagenes) {
-      try {
-        await fs.unlink(`public${oldImage}`);
-      } catch (error) {
-        console.error("Error al eliminar imagen adicional antigua:", error);
-      }
+  // Subir nuevas imágenes adicionales a Cloudinary (si se proporcionan)
+  let imagenesAdicionalesUrls = currentPropiedad.imagenes;
+  if (imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0) {
+    imagenesAdicionalesUrls = [];
+    for (const file of imagenesAdicionalesFiles) {
+      const result = await new Promise((resolve, reject) => {
+        const uploadStream = cloudinary.uploader.upload_stream(
+          { folder: "propiedades" },
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
+          }
+        );
+        uploadStream.end(file.buffer);
+      });
+      imagenesAdicionalesUrls.push(result.secure_url);
     }
   }
 
@@ -260,8 +301,8 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalPath, imagen
   if (parsedPropiedad.enVenta !== undefined) updateFields.enVenta = parsedPropiedad.enVenta;
   if (parsedPropiedad.descripcion !== undefined) updateFields.descripcion = parsedPropiedad.descripcion;
   if (parsedPropiedad.destacada !== undefined) updateFields.destacada = parsedPropiedad.destacada;
-  if (imagenPrincipalPath) updateFields.imagen = imagenPrincipalPath;
-  if (imagenesAdicionalesPaths) updateFields.imagenes = imagenesAdicionalesPaths;
+  if (imagenPrincipalFile) updateFields.imagen = imagenPrincipalUrl;
+  if (imagenesAdicionalesFiles) updateFields.imagenes = imagenesAdicionalesUrls;
 
   return clientmongo
     .db(DATABASE)
@@ -351,22 +392,24 @@ export async function deletePropiedad(id) {
   const clientmongo = await getConnection();
 
   const propiedad = await getPropiedad(id);
-  if (propiedad.imagen && propiedad.imagen !== "/propiedades/casa.png") {
-    try {
-      await fs.unlink(`public${propiedad.imagen}`);
-    } catch (error) {
-      console.error("Error al eliminar imagen principal:", error);
-    }
+
+  // No necesitamos eliminar archivos locales porque las imágenes ahora están en Cloudinary
+  // Si deseas eliminar las imágenes de Cloudinary, puedes hacerlo aquí usando cloudinary.uploader.destroy
+  // Por ejemplo:
+  /*
+  if (propiedad.imagen && propiedad.imagen.startsWith("https://res.cloudinary.com")) {
+    const publicId = propiedad.imagen.split("/").pop().split(".")[0];
+    await cloudinary.uploader.destroy(`propiedades/${publicId}`);
   }
   if (propiedad.imagenes && propiedad.imagenes.length > 0) {
     for (const image of propiedad.imagenes) {
-      try {
-        await fs.unlink(`public${image}`);
-      } catch (error) {
-        console.error("Error al eliminar imagen adicional:", error);
+      if (image.startsWith("https://res.cloudinary.com")) {
+        const publicId = image.split("/").pop().split(".")[0];
+        await cloudinary.uploader.destroy(`propiedades/${publicId}`);
       }
     }
   }
+  */
 
   return clientmongo
     .db(DATABASE)

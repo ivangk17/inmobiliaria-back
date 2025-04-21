@@ -6,7 +6,7 @@ import propiedadesrouter from "./routes/propiedades.js";
 import contactoRoutes from "./routes/contacto.js";
 import winston from "winston";
 import { closeConnection } from "./data/connection.js";
-import getConnection from "./data/connection.js"; // 👈 IMPORTANTE: esto conecta con Mongo
+import getConnection from "./data/connection.js";
 import path from "path";
 
 const logger = winston.createLogger({
@@ -26,7 +26,6 @@ if (process.env.NODE_ENV !== "production") {
   );
 }
 
-// ⚠️ CONECTAMOS CON MONGO ANTES DE LEVANTAR EL SERVIDOR
 getConnection().then(() => {
   const PORT = process.env.PORT || 3000;
   const app = express();
@@ -57,7 +56,6 @@ getConnection().then(() => {
 
   app.options("*", cors());
 
-  app.use("/uploads", express.static(path.join(process.cwd(), "public/uploads")));
   app.use(express.static(path.join(process.cwd(), "public")));
 
   app.use(express.json());

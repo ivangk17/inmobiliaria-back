@@ -20,21 +20,27 @@ const uploadMiddleware = upload.fields([
   { name: "imagenesAdicionales", maxCount: 5 },
 ]);
 
-propiedadesrouter.post("/crearPropiedad", authMiddleware, uploadMiddleware, async (req, res) => {
-  try {
-    console.log("Solicitud recibida:", req.body, req.files);
-    const imagenPrincipalPath = req.files["imagenPrincipal"]
-      ? `/uploads/${req.files["imagenPrincipal"][0].filename}`
-      : null;
-    const imagenesAdicionalesPaths = req.files["imagenesAdicionales"]
-      ? req.files["imagenesAdicionales"].map((file) => `/uploads/${file.filename}`)
-      : [];
-    const result = await addPropiedad(req.body, imagenPrincipalPath, imagenesAdicionalesPaths);
-    res.json(result);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+propiedadesrouter.post(
+  "/crearPropiedad",
+  authMiddleware,
+  uploadMiddleware,
+  async (req, res) => {
+    try {
+      console.log("Solicitud recibida:", req.body, req.files);
+      const imagenPrincipalFile = req.files["imagenPrincipal"]
+        ? req.files["imagenPrincipal"][0]
+        : null;
+      const imagenesAdicionalesFiles = req.files["imagenesAdicionales"]
+        ? req.files["imagenesAdicionales"]
+        : [];
+      const result = await addPropiedad(req.body, imagenPrincipalFile, imagenesAdicionalesFiles);
+      res.json(result);
+    } catch (error) {
+      console.error("Error al crear la propiedad:", error);
+      res.status(400).json({ message: error.message });
+    }
   }
-});
+);
 
 propiedadesrouter.get("/listarPropiedades", async (req, res) => {
   try {
@@ -47,9 +53,7 @@ propiedadesrouter.get("/listarPropiedades", async (req, res) => {
 
 propiedadesrouter.get(
   "/listarPropiedades/:id",
-  [
-    param("id").isMongoId().withMessage("El ID proporcionado no es válido"),
-  ],
+  [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
     try {
       const result = await getPropiedad(req.params.id);
@@ -64,18 +68,21 @@ propiedadesrouter.put(
   "/actualizarPropiedad/:id",
   authMiddleware,
   uploadMiddleware,
-  [
-    param("id").isMongoId().withMessage("El ID proporcionado no es válido"),
-  ],
+  [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
     try {
-      const imagenPrincipalPath = req.files["imagenPrincipal"]
-        ? `/uploads/${req.files["imagenPrincipal"][0].filename}`
+      const imagenPrincipalFile = req.files["imagenPrincipal"]
+        ? req.files["imagenPrincipal"][0]
         : null;
-      const imagenesAdicionalesPaths = req.files["imagenesAdicionales"]
-        ? req.files["imagenesAdicionales"].map((file) => `/uploads/${file.filename}`)
+      const imagenesAdicionalesFiles = req.files["imagenesAdicionales"]
+        ? req.files["imagenesAdicionales"]
         : null;
-      const result = await updatePropiedad(req.params.id, req.body, imagenPrincipalPath, imagenesAdicionalesPaths);
+      const result = await updatePropiedad(
+        req.params.id,
+        req.body,
+        imagenPrincipalFile,
+        imagenesAdicionalesFiles
+      );
       res.json(result);
     } catch (error) {
       res.status(400).json({ message: error.message });
@@ -97,9 +104,7 @@ propiedadesrouter.get("/propiedadesfiltros", async (req, res) => {
 propiedadesrouter.delete(
   "/borrarPropiedad/:id",
   authMiddleware,
-  [
-    param("id").isMongoId().withMessage("El ID proporcionado no es válido"),
-  ],
+  [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
     try {
       const result = await deletePropiedad(req.params.id);
@@ -122,9 +127,7 @@ propiedadesrouter.get("/destacadas", async (req, res) => {
 propiedadesrouter.put(
   "/cambiarDestacada/:id",
   authMiddleware,
-  [
-    param("id").isMongoId().withMessage("El ID proporcionado no es válido"),
-  ],
+  [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
     try {
       const { destacada } = req.body;
