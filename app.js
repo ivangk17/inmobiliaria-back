@@ -39,12 +39,17 @@ getConnection().then(() => {
     process.env.FRONTEND_URL,
   ].filter(Boolean);
 
+  // Depuración: Registrar los orígenes permitidos
+  console.log("Orígenes permitidos:", allowedOrigins);
+
   app.use(
     cors({
       origin: (origin, callback) => {
+        console.log("Solicitud recibida desde origen:", origin); // Depuración
         if (!origin || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else {
+          console.log("Origen no permitido por CORS:", origin); // Depuración
           callback(new Error("Not allowed by CORS"));
         }
       },
@@ -54,7 +59,7 @@ getConnection().then(() => {
     })
   );
 
-  app.options("*", cors());
+  // Eliminar app.options("*", cors()); porque el middleware cors ya maneja las solicitudes OPTIONS
 
   app.use(express.static(path.join(process.cwd(), "public")));
 
