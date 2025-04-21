@@ -60,8 +60,6 @@ getConnection().then(() => {
     })
   );
 
-  // Eliminar app.options("*", cors()); porque el middleware cors ya maneja las solicitudes OPTIONS
-
   app.use(express.static(path.join(process.cwd(), "public")));
 
   app.use(express.json());

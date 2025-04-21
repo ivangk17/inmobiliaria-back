@@ -20,10 +20,13 @@ const uploadMiddleware = upload.fields([
   { name: "imagenesAdicionales", maxCount: 5 },
 ]);
 
+// Manejar solicitudes OPTIONS explícitamente
 propiedadesrouter.options("/crearPropiedad", (req, res) => {
-  res.status(200).end(); // Responde con 200 OK para permitir la solicitud POST
+  console.log("Solicitud OPTIONS recibida para /crearPropiedad");
+  res.status(200).end();
 });
 
+// Endpoint POST para crear propiedad
 propiedadesrouter.post(
   "/crearPropiedad",
   authMiddleware,

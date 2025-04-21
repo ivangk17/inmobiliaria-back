@@ -19,6 +19,11 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 const authMiddleware = (req, res, next) => {
+  // Permitir solicitudes OPTIONS sin autenticación
+  if (req.method === "OPTIONS") {
+    return next();
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     logger.warn("Intento de acceso sin token");
