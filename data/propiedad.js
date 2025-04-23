@@ -3,6 +3,7 @@ import getConnection from "./connection.js";
 import multer from "multer";
 import cloudinary from "./cloudinary.js";
 import path from "path";
+
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
@@ -28,15 +29,12 @@ const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
 // Mensajes de error
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
-const MSG_ERROR_CAMPOS_OBLIGATORIOS = "Todos los campos obligatorios deben estar completos (título, tipo, habitaciones, baños, superficie, ubicación, garage, enVenta)";
-const MSG_ERROR_CAMPO_NUMERICO_INVALIDO = "Los campos numéricos (habitaciones, baños, superficie) deben ser números válidos";
 const MSG_ERROR_TITULO_LONGITUD = "El título debe tener entre 4 y 20 caracteres";
 const MSG_ERROR_HABITACIONES = "El número de habitaciones debe estar entre 0 y 10";
 const MSG_ERROR_BANOS = "El número de baños debe estar entre 0 y 10";
 const MSG_ERROR_SUPERFICIE = "La superficie debe estar entre 0 y 10000 m²";
 const MSG_ERROR_UBICACION_LONGITUD = "La ubicación debe tener entre 3 y 50 caracteres";
 const MSG_ERROR_DESCRIPCION_LONGITUD = "La descripción debe tener entre 10 y 500 caracteres si se proporciona";
-const MSG_ERROR_CAMPO_BOOLEANO = "Los campos garage, enVenta y destacada deben ser booleanos";
 
 // Validaciones
 function validatePropiedad(propiedad, isUpdate = false) {
@@ -45,7 +43,7 @@ function validatePropiedad(propiedad, isUpdate = false) {
   if (!isUpdate || (isUpdate && propiedad.titulo)) {
     if (!propiedad.titulo || typeof propiedad.titulo !== "string") {
       errors.push("El título es obligatorio y debe ser una cadena de texto");
-    } else if (propiedad.titulo.length < 4 || propiedad.titulo.length > 20) {
+    } else if (propiedad.titulo.length < 4 || propiedad.titulo.length > 50) {
       errors.push(MSG_ERROR_TITULO_LONGITUD);
     }
   }
@@ -61,7 +59,7 @@ function validatePropiedad(propiedad, isUpdate = false) {
       errors.push("El número de habitaciones es obligatorio y debe ser un número válido");
     } else {
       const habitaciones = parseInt(propiedad.habitaciones);
-      if (habitaciones < 0 || habitaciones > 10) {
+      if (habitaciones < 0 || habitaciones > 20) {
         errors.push(MSG_ERROR_HABITACIONES);
       }
     }
@@ -72,7 +70,7 @@ function validatePropiedad(propiedad, isUpdate = false) {
       errors.push("El número de baños es obligatorio y debe ser un número válido");
     } else {
       const banos = parseInt(propiedad.banos);
-      if (banos < 0 || banos > 10) {
+      if (banos < 0 || banos > 20) {
         errors.push(MSG_ERROR_BANOS);
       }
     }
@@ -92,7 +90,7 @@ function validatePropiedad(propiedad, isUpdate = false) {
   if (!isUpdate || (isUpdate && propiedad.ubicacion)) {
     if (!propiedad.ubicacion || typeof propiedad.ubicacion !== "string") {
       errors.push("La ubicación es obligatoria y debe ser una cadena de texto");
-    } else if (propiedad.ubicacion.length < 3 || propiedad.ubicacion.length > 50) {
+    } else if (propiedad.ubicacion.length < 3 || propiedad.ubicacion.length > 60) {
       errors.push(MSG_ERROR_UBICACION_LONGITUD);
     }
   }
@@ -119,6 +117,18 @@ function validatePropiedad(propiedad, isUpdate = false) {
     errors.push("El campo destacada debe ser un booleano si se proporciona");
   }
 
+  // Validación para precio (opcional)
+  if (propiedad.precio !== undefined) {
+    if (isNaN(propiedad.precio) || propiedad.precio === "") {
+      errors.push("El precio debe ser un número válido si se proporciona");
+    } else {
+      const precio = parseFloat(propiedad.precio);
+      if (precio < 0) {
+        errors.push("El precio no puede ser negativo");
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -136,6 +146,7 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     enVenta: propiedad.enVenta === "true" || propiedad.enVenta === true,
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
+    precio: propiedad.precio ? parseFloat(propiedad.precio) : null, // Nuevo campo precio, opcional
   };
 
   console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
@@ -209,6 +220,7 @@ async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalUrl, imag
     destacada: propiedad.destacada || false,
     imagen: imagenPrincipalUrl || "/propiedades/casa.png",
     imagenes: imagenesAdicionalesUrls || [],
+    precio: propiedad.precio, // Nuevo campo precio
     createdAt: new Date(),
   };
   return clientmongo
@@ -231,6 +243,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     enVenta: propiedad.enVenta !== undefined ? (propiedad.enVenta === "true" || propiedad.enVenta === true) : undefined,
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
+    precio: propiedad.precio !== undefined ? (propiedad.precio ? parseFloat(propiedad.precio) : null) : undefined, // Nuevo campo precio, opcional
   };
 
   const validationErrors = validatePropiedad(parsedPropiedad, true);
@@ -300,6 +313,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   if (parsedPropiedad.enVenta !== undefined) updateFields.enVenta = parsedPropiedad.enVenta;
   if (parsedPropiedad.descripcion !== undefined) updateFields.descripcion = parsedPropiedad.descripcion;
   if (parsedPropiedad.destacada !== undefined) updateFields.destacada = parsedPropiedad.destacada;
+  if (parsedPropiedad.precio !== undefined) updateFields.precio = parsedPropiedad.precio;
   if (imagenPrincipalFile) updateFields.imagen = imagenPrincipalUrl;
   if (imagenesAdicionalesFiles) updateFields.imagenes = imagenesAdicionalesUrls;
 
@@ -353,6 +367,19 @@ export async function getPropiedadesByFilters(filtros) {
       delete query.superficie;
     }
   }
+  // Preparación para filtro de precio (futuro)
+  if (filtros.precioMin || filtros.precioMax) {
+    query.precio = {};
+    if (filtros.precioMin && filtros.precioMin !== "") {
+      query.precio.$gte = parseFloat(filtros.precioMin);
+    }
+    if (filtros.precioMax && filtros.precioMax !== "") {
+      query.precio.$lte = parseFloat(filtros.precioMax);
+    }
+    if (Object.keys(query.precio).length === 0) {
+      delete query.precio;
+    }
+  }
 
   try {
     return await clientmongo
@@ -391,24 +418,6 @@ export async function deletePropiedad(id) {
   const clientmongo = await getConnection();
 
   const propiedad = await getPropiedad(id);
-
-  // No necesitamos eliminar archivos locales porque las imágenes ahora están en Cloudinary
-  // Si deseas eliminar las imágenes de Cloudinary, puedes hacerlo aquí usando cloudinary.uploader.destroy
-  // Por ejemplo:
-  /*
-  if (propiedad.imagen && propiedad.imagen.startsWith("https://res.cloudinary.com")) {
-    const publicId = propiedad.imagen.split("/").pop().split(".")[0];
-    await cloudinary.uploader.destroy(`propiedades/${publicId}`);
-  }
-  if (propiedad.imagenes && propiedad.imagenes.length > 0) {
-    for (const image of propiedad.imagenes) {
-      if (image.startsWith("https://res.cloudinary.com")) {
-        const publicId = image.split("/").pop().split(".")[0];
-        await cloudinary.uploader.destroy(`propiedades/${publicId}`);
-      }
-    }
-  }
-  */
 
   return clientmongo
     .db(DATABASE)
