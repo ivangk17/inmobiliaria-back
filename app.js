@@ -36,7 +36,7 @@ getConnection().then(() => {
     "https://inmobiliaria-front-gt1cayrc7-ivangk17s-projects.vercel.app",
     "https://inmobiliaria-front-nu.vercel.app",
     "https://fiorejfolinopropiedades.vercel.app",
-    "https://www.fiorejfolinopropiedades.ar/",
+    "https://www.fiorejfolinopropiedades.ar",
     process.env.FRONTEND_URL,
   ].filter(Boolean);
 
