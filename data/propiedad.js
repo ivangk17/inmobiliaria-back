@@ -118,8 +118,8 @@ function validatePropiedad(propiedad, isUpdate = false) {
   }
 
   // Validación para precioARG (opcional)
-  if (propiedad.precioARG !== undefined) {
-    if (isNaN(propiedad.precioARG) || propiedad.precioARG === "") {
+  if (propiedad.precioARG !== undefined && propiedad.precioARG !== null && propiedad.precioARG !== "") {
+    if (isNaN(propiedad.precioARG)) {
       errors.push("El precio en ARG debe ser un número válido si se proporciona");
     } else {
       const precioARG = parseFloat(propiedad.precioARG);
@@ -130,8 +130,8 @@ function validatePropiedad(propiedad, isUpdate = false) {
   }
 
   // Validación para precioDOL (opcional)
-  if (propiedad.precioDOL !== undefined) {
-    if (isNaN(propiedad.precioDOL) || propiedad.precioDOL === "") {
+  if (propiedad.precioDOL !== undefined && propiedad.precioDOL !== null && propiedad.precioDOL !== "") {
+    if (isNaN(propiedad.precioDOL)) {
       errors.push("El precio en DOL debe ser un número válido si se proporciona");
     } else {
       const precioDOL = parseFloat(propiedad.precioDOL);
@@ -158,8 +158,8 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     enVenta: propiedad.enVenta === "true" || propiedad.enVenta === true,
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
-    precioARG: propiedad.precioARG ? parseFloat(propiedad.precioARG) : null, // Nuevo campo precioARG
-    precioDOL: propiedad.precioDOL ? parseFloat(propiedad.precioDOL) : null, // Nuevo campo precioDOL
+    precioARG: (propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null,
+    precioDOL: (propiedad.precioDOL && propiedad.precioDOL !== "") ? parseFloat(propiedad.precioDOL) : null,
   };
 
   console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
@@ -257,8 +257,8 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     enVenta: propiedad.enVenta !== undefined ? (propiedad.enVenta === "true" || propiedad.enVenta === true) : undefined,
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
-    precioARG: propiedad.precioARG !== undefined ? (propiedad.precioARG ? parseFloat(propiedad.precioARG) : null) : undefined, // Cambio de precio a precioARG
-    precioDOL: propiedad.precioDOL !== undefined ? (propiedad.precioDOL ? parseFloat(propiedad.precioDOL) : null) : undefined, // Nuevo campo precioDOL
+    precioARG: propiedad.precioARG !== undefined ? ((propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null) : undefined,
+    precioDOL: propiedad.precioDOL !== undefined ? ((propiedad.precioDOL && propiedad.precioDOL !== "") ? parseFloat(propiedad.precioDOL) : null) : undefined,
   };
 
   const validationErrors = validatePropiedad(parsedPropiedad, true);
