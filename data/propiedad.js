@@ -117,14 +117,26 @@ function validatePropiedad(propiedad, isUpdate = false) {
     errors.push("El campo destacada debe ser un booleano si se proporciona");
   }
 
-  // Validación para precio (opcional)
-  if (propiedad.precio !== undefined) {
-    if (isNaN(propiedad.precio) || propiedad.precio === "") {
-      errors.push("El precio debe ser un número válido si se proporciona");
+  // Validación para precioARG (opcional)
+  if (propiedad.precioARG !== undefined) {
+    if (isNaN(propiedad.precioARG) || propiedad.precioARG === "") {
+      errors.push("El precio en ARG debe ser un número válido si se proporciona");
     } else {
-      const precio = parseFloat(propiedad.precio);
-      if (precio < 0) {
-        errors.push("El precio no puede ser negativo");
+      const precioARG = parseFloat(propiedad.precioARG);
+      if (precioARG < 0) {
+        errors.push("El precio en ARG no puede ser negativo");
+      }
+    }
+  }
+
+  // Validación para precioDOL (opcional)
+  if (propiedad.precioDOL !== undefined) {
+    if (isNaN(propiedad.precioDOL) || propiedad.precioDOL === "") {
+      errors.push("El precio en DOL debe ser un número válido si se proporciona");
+    } else {
+      const precioDOL = parseFloat(propiedad.precioDOL);
+      if (precioDOL < 0) {
+        errors.push("El precio en DOL no puede ser negativo");
       }
     }
   }
@@ -146,7 +158,8 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     enVenta: propiedad.enVenta === "true" || propiedad.enVenta === true,
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
-    precio: propiedad.precio ? parseFloat(propiedad.precio) : null, // Nuevo campo precio, opcional
+    precioARG: propiedad.precioARG ? parseFloat(propiedad.precioARG) : null, // Nuevo campo precioARG
+    precioDOL: propiedad.precioDOL ? parseFloat(propiedad.precioDOL) : null, // Nuevo campo precioDOL
   };
 
   console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
@@ -220,7 +233,8 @@ async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalUrl, imag
     destacada: propiedad.destacada || false,
     imagen: imagenPrincipalUrl || "/propiedades/casa.png",
     imagenes: imagenesAdicionalesUrls || [],
-    precio: propiedad.precio, // Nuevo campo precio
+    precioARG: propiedad.precioARG, // Cambio de precio a precioARG
+    precioDOL: propiedad.precioDOL, // Nuevo campo precioDOL
     createdAt: new Date(),
   };
   return clientmongo
@@ -243,7 +257,8 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     enVenta: propiedad.enVenta !== undefined ? (propiedad.enVenta === "true" || propiedad.enVenta === true) : undefined,
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
-    precio: propiedad.precio !== undefined ? (propiedad.precio ? parseFloat(propiedad.precio) : null) : undefined, // Nuevo campo precio, opcional
+    precioARG: propiedad.precioARG !== undefined ? (propiedad.precioARG ? parseFloat(propiedad.precioARG) : null) : undefined, // Cambio de precio a precioARG
+    precioDOL: propiedad.precioDOL !== undefined ? (propiedad.precioDOL ? parseFloat(propiedad.precioDOL) : null) : undefined, // Nuevo campo precioDOL
   };
 
   const validationErrors = validatePropiedad(parsedPropiedad, true);
@@ -313,7 +328,8 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   if (parsedPropiedad.enVenta !== undefined) updateFields.enVenta = parsedPropiedad.enVenta;
   if (parsedPropiedad.descripcion !== undefined) updateFields.descripcion = parsedPropiedad.descripcion;
   if (parsedPropiedad.destacada !== undefined) updateFields.destacada = parsedPropiedad.destacada;
-  if (parsedPropiedad.precio !== undefined) updateFields.precio = parsedPropiedad.precio;
+  if (parsedPropiedad.precioARG !== undefined) updateFields.precioARG = parsedPropiedad.precioARG; // Cambio de precio a precioARG
+  if (parsedPropiedad.precioDOL !== undefined) updateFields.precioDOL = parsedPropiedad.precioDOL; // Nuevo campo precioDOL
   if (imagenPrincipalFile) updateFields.imagen = imagenPrincipalUrl;
   if (imagenesAdicionalesFiles) updateFields.imagenes = imagenesAdicionalesUrls;
 
@@ -378,6 +394,34 @@ export async function getPropiedadesByFilters(filtros) {
     }
     if (Object.keys(query.precio).length === 0) {
       delete query.precio;
+    }
+  }
+
+  // Filtro para precioARG
+  if (filtros.precioARGMin || filtros.precioARGMax) {
+    query.precioARG = {};
+    if (filtros.precioARGMin && filtros.precioARGMin !== "") {
+      query.precioARG.$gte = parseFloat(filtros.precioARGMin);
+    }
+    if (filtros.precioARGMax && filtros.precioARGMax !== "") {
+      query.precioARG.$lte = parseFloat(filtros.precioARGMax);
+    }
+    if (Object.keys(query.precioARG).length === 0) {
+      delete query.precioARG;
+    }
+  }
+
+  // Filtro para precioDOL
+  if (filtros.precioDOLMin || filtros.precioDOLMax) {
+    query.precioDOL = {};
+    if (filtros.precioDOLMin && filtros.precioDOLMin !== "") {
+      query.precioDOL.$gte = parseFloat(filtros.precioDOLMin);
+    }
+    if (filtros.precioDOLMax && filtros.precioDOLMax !== "") {
+      query.precioDOL.$lte = parseFloat(filtros.precioDOLMax);
+    }
+    if (Object.keys(query.precioDOL).length === 0) {
+      delete query.precioDOL;
     }
   }
 
