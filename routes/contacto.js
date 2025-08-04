@@ -35,8 +35,8 @@ router.post("/", async (req, res) => {
 
   if (!message || typeof message !== "string") {
     errors.push("El mensaje es obligatorio y debe ser una cadena de texto");
-  } else if (message.length < 10 || message.length > 500) {
-    errors.push("El mensaje debe tener entre 10 y 500 caracteres");
+  } else if (message.length < 5 || message.length > 500) {
+    errors.push("El mensaje debe tener entre 5 y 500 caracteres");
   }
 
   if (errors.length > 0) {
@@ -56,7 +56,7 @@ router.post("/", async (req, res) => {
     });
 
     const mailOptions = {
-      from: `"Inmobiliaria XYZ" <${process.env.EMAIL_USER}>`,
+      from: `"Inmobiliaria Folino" <${process.env.EMAIL_USER}>`,
       to: process.env.EMAIL_RECEIVER,
       subject: `Nuevo mensaje de ${name}`,
       text: `Nombre: ${name}\nCorreo: ${email}\nTeléfono: ${telefono}\nMensaje: ${message}`,
