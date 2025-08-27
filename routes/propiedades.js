@@ -18,7 +18,7 @@ const propiedadesrouter = express.Router();
 // Definimos uploadMiddleware aquí para usarlo solo en el manejador POST
 const uploadMiddleware = upload.fields([
   { name: "imagenPrincipal", maxCount: 1 },
-  { name: "imagenesAdicionales", maxCount: 5 },
+  { name: "imagenesAdicionales", maxCount: 20 },
 ]);
 
 // Endpoint POST para crear propiedad
