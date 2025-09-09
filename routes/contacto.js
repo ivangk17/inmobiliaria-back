@@ -62,14 +62,14 @@ router.post("/", async (req, res) => {
       text: `Nombre: ${name}\nCorreo: ${email}\nTeléfono: ${telefono}\nMensaje: ${message}`,
       html: `
         <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #2c3e50;">Nuevo mensaje desde el formulario de Inmobiliaria XYZ</h2>
+          <h2 style="color: #2c3e50;">Nuevo mensaje desde el formulario de Inmobiliaria Folino</h2>
           <p><strong>Nombre:</strong> ${name}</p>
           <p><strong>Correo:</strong> ${email}</p>
           <p><strong>Teléfono:</strong> ${telefono}</p>
           <p><strong>Mensaje:</strong><br/>${message}</p>
           <hr style="border: 0; border-top: 1px solid #ddd;" />
           <p style="font-size: 12px; color: #888;">
-            Este mensaje fue enviado desde el formulario de Inmobiliaria XYZ.
+            Este mensaje fue enviado desde el formulario de Inmobiliaria Folino.
           </p>
         </div>
       `,
