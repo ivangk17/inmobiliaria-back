@@ -101,9 +101,14 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  if (!isUpdate || (isUpdate && propiedad.enVenta !== undefined)) {
-    if (propiedad.enVenta === undefined || typeof propiedad.enVenta !== "boolean") {
-      errors.push("El campo enVenta es obligatorio y debe ser un booleano");
+  if (!isUpdate || (isUpdate && propiedad.tipoOperacion !== undefined)) {
+    if (propiedad.tipoOperacion === undefined || typeof propiedad.tipoOperacion !== "string") {
+      errors.push("El tipo de operación es obligatorio y debe ser una cadena de texto");
+    } else {
+      const tiposValidos = ["venta", "alquiler", "fondo_comercio"];
+      if (!tiposValidos.includes(propiedad.tipoOperacion.toLowerCase())) {
+        errors.push("El tipo de operación debe ser: venta, alquiler o fondo_comercio");
+      }
     }
   }
 
@@ -155,7 +160,7 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     garage: propiedad.garage === "true" || propiedad.garage === true,
     superficie: propiedad.superficie ? parseInt(propiedad.superficie) : undefined,
     ubicacion: propiedad.ubicacion || "",
-    enVenta: propiedad.enVenta === "true" || propiedad.enVenta === true,
+    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : "venta", 
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
     precioARG: (propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null,
@@ -228,13 +233,13 @@ async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalUrl, imag
     garage: propiedad.garage,
     superficie: propiedad.superficie,
     ubicacion: propiedad.ubicacion,
-    enVenta: propiedad.enVenta,
+    tipoOperacion: propiedad.tipoOperacion, // Cambio de enVenta por tipoOperacion
     descripcion: propiedad.descripcion,
     destacada: propiedad.destacada || false,
     imagen: imagenPrincipalUrl || "/propiedades/casa.png",
     imagenes: imagenesAdicionalesUrls || [],
-    precioARG: propiedad.precioARG, // Cambio de precio a precioARG
-    precioDOL: propiedad.precioDOL, // Nuevo campo precioDOL
+    precioARG: propiedad.precioARG, 
+    precioDOL: propiedad.precioDOL, 
     createdAt: new Date(),
   };
   return clientmongo
@@ -254,7 +259,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     garage: propiedad.garage !== undefined ? (propiedad.garage === "true" || propiedad.garage === true) : undefined,
     superficie: propiedad.superficie ? parseInt(propiedad.superficie) : undefined,
     ubicacion: propiedad.ubicacion || undefined,
-    enVenta: propiedad.enVenta !== undefined ? (propiedad.enVenta === "true" || propiedad.enVenta === true) : undefined,
+    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : undefined, // Cambio de enVenta por tipoOperacion
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
     precioARG: propiedad.precioARG !== undefined ? ((propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null) : undefined,
@@ -325,7 +330,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   if (parsedPropiedad.garage !== undefined) updateFields.garage = parsedPropiedad.garage;
   if (parsedPropiedad.superficie !== undefined) updateFields.superficie = parsedPropiedad.superficie;
   if (parsedPropiedad.ubicacion !== undefined) updateFields.ubicacion = parsedPropiedad.ubicacion;
-  if (parsedPropiedad.enVenta !== undefined) updateFields.enVenta = parsedPropiedad.enVenta;
+  if (parsedPropiedad.tipoOperacion !== undefined) updateFields.tipoOperacion = parsedPropiedad.tipoOperacion; // Cambio de enVenta por tipoOperacion
   if (parsedPropiedad.descripcion !== undefined) updateFields.descripcion = parsedPropiedad.descripcion;
   if (parsedPropiedad.destacada !== undefined) updateFields.destacada = parsedPropiedad.destacada;
   if (parsedPropiedad.precioARG !== undefined) updateFields.precioARG = parsedPropiedad.precioARG; // Cambio de precio a precioARG
@@ -346,10 +351,11 @@ export async function getPropiedadesByFilters(filtros) {
   if (filtros.ubicacion) {
     query.ubicacion = { $regex: filtros.ubicacion, $options: "i" };
   }
-  if (filtros.enVenta) {
-    const enVentaValues = filtros.enVenta.split(",").map((value) => value === "true");
-    query.enVenta = { $in: enVentaValues };
+   if (filtros.tipoOperacion) {
+    const tiposOperacion = filtros.tipoOperacion.split(",").map(tipo => tipo.toLowerCase());
+    query.tipoOperacion = { $in: tiposOperacion };
   }
+  
   if (filtros.tipo) {
     const tipos = filtros.tipo.split(",");
     query.tipo = { $in: tipos };
