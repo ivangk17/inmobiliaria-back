@@ -351,32 +351,57 @@ export async function getPropiedadesByFilters(filtros) {
   if (filtros.ubicacion) {
     query.ubicacion = { $regex: filtros.ubicacion, $options: "i" };
   }
-   if (filtros.tipoOperacion) {
+
+  // Manejar tanto tipoOperacion (nuevo) como enVenta (legacy)
+  if (filtros.tipoOperacion) {
     const tiposOperacion = filtros.tipoOperacion.split(",").map(tipo => tipo.toLowerCase());
-    query.tipoOperacion = { $in: tiposOperacion };
+    
+    // Crear consulta que maneje ambos formatos
+    const orConditions = [];
+    
+    // Para propiedades nuevas con tipoOperacion
+    orConditions.push({
+      tipoOperacion: { $in: tiposOperacion }
+    });
+    
+    // Para propiedades viejas con enVenta (compatibilidad)
+    if (tiposOperacion.includes("venta")) {
+      orConditions.push({ enVenta: true });
+    }
+    if (tiposOperacion.includes("alquiler")) {
+      orConditions.push({ enVenta: false });
+    }
+    
+    query.$or = orConditions;
   }
   
   if (filtros.tipo) {
     const tipos = filtros.tipo.split(",");
     query.tipo = { $in: tipos };
   }
+  
   if (filtros.habitaciones) {
     const habitacionesArray = filtros.habitaciones.split(",").map((h) => parseInt(h));
     query.habitaciones = { $in: habitacionesArray };
   }
+  
   if (filtros.habitacionesMin) {
     query.habitaciones = { $gte: parseInt(filtros.habitacionesMin) };
   }
+  
   if (filtros.banos) {
     const banosArray = filtros.banos.split(",").map((b) => parseInt(b));
     query.banos = { $in: banosArray };
   }
+  
   if (filtros.banosMin) {
     query.banos = { $gte: parseInt(filtros.banosMin) };
   }
+  
   if (filtros.garage) {
     query.garage = filtros.garage === "true";
   }
+  
   if (filtros.superficieMin || filtros.superficieMax) {
     query.superficie = {};
     if (filtros.superficieMin && filtros.superficieMin !== "") {
@@ -387,19 +412,6 @@ export async function getPropiedadesByFilters(filtros) {
     }
     if (Object.keys(query.superficie).length === 0) {
       delete query.superficie;
-    }
-  }
-  // Preparación para filtro de precio (futuro)
-  if (filtros.precioMin || filtros.precioMax) {
-    query.precio = {};
-    if (filtros.precioMin && filtros.precioMin !== "") {
-      query.precio.$gte = parseFloat(filtros.precioMin);
-    }
-    if (filtros.precioMax && filtros.precioMax !== "") {
-      query.precio.$lte = parseFloat(filtros.precioMax);
-    }
-    if (Object.keys(query.precio).length === 0) {
-      delete query.precio;
     }
   }
 
@@ -432,24 +444,38 @@ export async function getPropiedadesByFilters(filtros) {
   }
 
   try {
-    return await clientmongo
+    const propiedades = await clientmongo
       .db(DATABASE)
       .collection(PROPIEDADES_COLLECTION)
       .find(query)
       .toArray();
+    
+    // Normalizar todas las propiedades
+    return propiedades.map(normalizarPropiedad);
   } catch (error) {
     console.error("Error al obtener propiedades por filtros:", error);
     throw error;
   }
 }
 
+// Función para normalizar propiedades (convertir enVenta a tipoOperacion)
+function normalizarPropiedad(propiedad) {
+  if (propiedad.enVenta !== undefined && !propiedad.tipoOperacion) {
+    propiedad.tipoOperacion = propiedad.enVenta ? "venta" : "alquiler";
+  }
+  return propiedad;
+}
+
 export async function listarPropiedades() {
   const clientmongo = await getConnection();
-  return clientmongo
+  const propiedades = await clientmongo
     .db(DATABASE)
     .collection(PROPIEDADES_COLLECTION)
     .find()
     .toArray();
+  
+  // Normalizar todas las propiedades
+  return propiedades.map(normalizarPropiedad);
 }
 
 export async function getPropiedad(id) {
@@ -458,10 +484,13 @@ export async function getPropiedad(id) {
     .db(DATABASE)
     .collection(PROPIEDADES_COLLECTION)
     .findOne({ _id: new ObjectId(id) });
+  
   if (!propiedad) {
     throw new Error("Propiedad no encontrada");
   }
-  return propiedad;
+  
+  // Normalizar la propiedad
+  return normalizarPropiedad(propiedad);
 }
 
 export async function deletePropiedad(id) {
@@ -477,12 +506,15 @@ export async function deletePropiedad(id) {
 
 export async function getPropiedadesDestacadas() {
   const clientmongo = await getConnection();
-  return clientmongo
+  const propiedades = await clientmongo
     .db(DATABASE)
     .collection(PROPIEDADES_COLLECTION)
     .find({ destacada: true })
     .limit(3)
     .toArray();
+  
+  // Normalizar todas las propiedades
+  return propiedades.map(normalizarPropiedad);
 }
 
 export async function cambiarPropiedadDestacada(id, destacada) {
