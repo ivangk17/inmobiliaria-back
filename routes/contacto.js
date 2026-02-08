@@ -1,10 +1,11 @@
 import express from "express";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import dotenv from "dotenv";
 import { saveContact } from "../data/contacto.js";
 
 dotenv.config();
 const router = express.Router();
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 router.post("/", async (req, res) => {
   const { name, email, telefono, message } = req.body;
@@ -47,34 +48,12 @@ router.post("/", async (req, res) => {
     // Guardar el contacto en la base de datos
     await saveContact({ name, email, telefono, message });
 
-    const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
-    const smtpPort = Number(process.env.SMTP_PORT || 587);
-    const secureFlag = process.env.SMTP_SECURE
-      ? process.env.SMTP_SECURE === "true"
-      : smtpPort === 465;
-    const requireTLSFlag = process.env.SMTP_REQUIRE_TLS
-      ? process.env.SMTP_REQUIRE_TLS === "true"
-      : !secureFlag;
-
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: secureFlag,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-      connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT || 10000),
-      socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT || 10000),
-      greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT || 10000),
-      family: process.env.SMTP_FAMILY ? Number(process.env.SMTP_FAMILY) : 4,
-      requireTLS: requireTLSFlag,
-    });
-
-    await transporter.verify();
+    if (!process.env.RESEND_API_KEY) {
+      throw new Error("Falta configurar RESEND_API_KEY");
+    }
 
     const mailOptions = {
-      from: `"Inmobiliaria Folino" <${process.env.EMAIL_USER}>`,
+      from: process.env.EMAIL_SENDER || "Inmobiliaria Folino <no-reply@fiorejfolinopropiedades.ar>",
       to: process.env.EMAIL_RECEIVER,
       subject: `Nuevo mensaje de ${name}`,
       text: `Nombre: ${name}\nCorreo: ${email}\nTeléfono: ${telefono}\nMensaje: ${message}`,
@@ -93,7 +72,17 @@ router.post("/", async (req, res) => {
       `,
     };
 
-    await transporter.sendMail(mailOptions);
+    const { data, error: sendError } = await resend.emails.send({
+      from: mailOptions.from,
+      to: [mailOptions.to],
+      subject: mailOptions.subject,
+      text: mailOptions.text,
+      html: mailOptions.html,
+    });
+
+    if (sendError) {
+      throw new Error(sendError.message || "No se pudo enviar el correo");
+    }
 
     return res.status(200).json({ message: "Mensaje enviado con éxito" });
   } catch (error) {
