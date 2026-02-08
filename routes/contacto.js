@@ -47,13 +47,28 @@ router.post("/", async (req, res) => {
     // Guardar el contacto en la base de datos
     await saveContact({ name, email, telefono, message });
 
+    const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const secureFlag = process.env.SMTP_SECURE
+      ? process.env.SMTP_SECURE === "true"
+      : smtpPort === 465;
+
     const transporter = nodemailer.createTransport({
-      service: "gmail",
+      host: smtpHost,
+      port: smtpPort,
+      secure: secureFlag,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT || 10000),
+      socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT || 10000),
+      greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT || 10000),
+      family: process.env.SMTP_FAMILY ? Number(process.env.SMTP_FAMILY) : 4,
+      requireTLS: !secureFlag,
     });
+
+    await transporter.verify();
 
     const mailOptions = {
       from: `"Inmobiliaria Folino" <${process.env.EMAIL_USER}>`,
@@ -79,7 +94,12 @@ router.post("/", async (req, res) => {
 
     return res.status(200).json({ message: "Mensaje enviado con éxito" });
   } catch (error) {
-    console.error("Error al procesar el contacto:", error);
+    console.error("Error al procesar el contacto:", {
+      message: error?.message,
+      code: error?.code,
+      command: error?.command,
+      response: error?.response,
+    });
     return res.status(500).json({ message: "Error al procesar el contacto" });
   }
 });
