@@ -11,9 +11,22 @@ import {
   upload,
 } from "../data/propiedad.js";
 import authMiddleware from "../middleware/auth.js";
-import { param } from "express-validator";
+import { param, validationResult } from "express-validator";
 
 const propiedadesrouter = express.Router();
+
+const respondValidationErrors = (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    const message = errors
+      .array()
+      .map((error) => error.msg)
+      .join("; ");
+    res.status(400).json({ message });
+    return true;
+  }
+  return false;
+};
 
 // Definimos uploadMiddleware aquí para usarlo solo en el manejador POST
 const uploadMiddleware = upload.fields([
@@ -61,6 +74,9 @@ propiedadesrouter.get(
   "/listarPropiedades/:id",
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
+    if (respondValidationErrors(req, res)) {
+      return;
+    }
     try {
       const result = await getPropiedad(req.params.id);
       res.json(result);
@@ -76,6 +92,9 @@ propiedadesrouter.put(
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
+    if (respondValidationErrors(req, res)) {
+      return;
+    }
     uploadMiddleware(req, res, async (err) => {
       if (err) {
         console.error("Error en uploadMiddleware:", err);
@@ -122,6 +141,9 @@ propiedadesrouter.delete(
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
+    if (respondValidationErrors(req, res)) {
+      return;
+    }
     try {
       const result = await deletePropiedad(req.params.id);
       res.json(result);
@@ -147,6 +169,9 @@ propiedadesrouter.put(
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
   async (req, res) => {
+    if (respondValidationErrors(req, res)) {
+      return;
+    }
     try {
       const { destacada } = req.body;
       const propiedad = await cambiarPropiedadDestacada(req.params.id, destacada);

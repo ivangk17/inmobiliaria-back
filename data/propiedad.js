@@ -27,6 +27,8 @@ const upload = multer({
 const DATABASE = process.env.DATABASE;
 const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
+const isValueProvided = (value) => value !== undefined && value !== null && value !== "";
+
 // Mensajes de error
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
 const MSG_ERROR_TITULO_LONGITUD = "El título debe tener entre 4 y 20 caracteres";
@@ -155,16 +157,16 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
   const parsedPropiedad = {
     titulo: propiedad.titulo || "",
     tipo: propiedad.tipo || "",
-    habitaciones: propiedad.habitaciones ? parseInt(propiedad.habitaciones) : undefined,
-    banos: propiedad.banos ? parseInt(propiedad.banos) : undefined,
+    habitaciones: isValueProvided(propiedad.habitaciones) ? parseInt(propiedad.habitaciones, 10) : undefined,
+    banos: isValueProvided(propiedad.banos) ? parseInt(propiedad.banos, 10) : undefined,
     garage: propiedad.garage === "true" || propiedad.garage === true,
-    superficie: propiedad.superficie ? parseInt(propiedad.superficie) : undefined,
+    superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
     ubicacion: propiedad.ubicacion || "",
     tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : "venta", 
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
-    precioARG: (propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null,
-    precioDOL: (propiedad.precioDOL && propiedad.precioDOL !== "") ? parseFloat(propiedad.precioDOL) : null,
+    precioARG: isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null,
+    precioDOL: isValueProvided(propiedad.precioDOL) ? parseFloat(propiedad.precioDOL) : null,
   };
 
   console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
@@ -254,16 +256,16 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   const parsedPropiedad = {
     titulo: propiedad.titulo || undefined,
     tipo: propiedad.tipo || undefined,
-    habitaciones: propiedad.habitaciones ? parseInt(propiedad.habitaciones) : undefined,
-    banos: propiedad.banos ? parseInt(propiedad.banos) : undefined,
+    habitaciones: isValueProvided(propiedad.habitaciones) ? parseInt(propiedad.habitaciones, 10) : undefined,
+    banos: isValueProvided(propiedad.banos) ? parseInt(propiedad.banos, 10) : undefined,
     garage: propiedad.garage !== undefined ? (propiedad.garage === "true" || propiedad.garage === true) : undefined,
-    superficie: propiedad.superficie ? parseInt(propiedad.superficie) : undefined,
+    superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
     ubicacion: propiedad.ubicacion || undefined,
     tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : undefined, // Cambio de enVenta por tipoOperacion
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
-    precioARG: propiedad.precioARG !== undefined ? ((propiedad.precioARG && propiedad.precioARG !== "") ? parseFloat(propiedad.precioARG) : null) : undefined,
-    precioDOL: propiedad.precioDOL !== undefined ? ((propiedad.precioDOL && propiedad.precioDOL !== "") ? parseFloat(propiedad.precioDOL) : null) : undefined,
+    precioARG: propiedad.precioARG !== undefined ? (isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null) : undefined,
+    precioDOL: propiedad.precioDOL !== undefined ? (isValueProvided(propiedad.precioDOL) ? parseFloat(propiedad.precioDOL) : null) : undefined,
   };
 
   const validationErrors = validatePropiedad(parsedPropiedad, true);

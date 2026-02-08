@@ -31,10 +31,9 @@ const authMiddleware = (req, res, next) => {
   }
 
   const token = authHeader.split(" ")[1];
-  logger.info("Token recibido:", token);
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    logger.info("Token decodificado:", decoded);
+    logger.info("Token válido verificado");
     req.user = decoded;
     next();
   } catch (error) {
