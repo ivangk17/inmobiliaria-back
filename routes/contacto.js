@@ -48,10 +48,13 @@ router.post("/", async (req, res) => {
     await saveContact({ name, email, telefono, message });
 
     const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
-    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const smtpPort = Number(process.env.SMTP_PORT || 587);
     const secureFlag = process.env.SMTP_SECURE
       ? process.env.SMTP_SECURE === "true"
       : smtpPort === 465;
+    const requireTLSFlag = process.env.SMTP_REQUIRE_TLS
+      ? process.env.SMTP_REQUIRE_TLS === "true"
+      : !secureFlag;
 
     const transporter = nodemailer.createTransport({
       host: smtpHost,
@@ -65,7 +68,7 @@ router.post("/", async (req, res) => {
       socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT || 10000),
       greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT || 10000),
       family: process.env.SMTP_FAMILY ? Number(process.env.SMTP_FAMILY) : 4,
-      requireTLS: !secureFlag,
+      requireTLS: requireTLSFlag,
     });
 
     await transporter.verify();
