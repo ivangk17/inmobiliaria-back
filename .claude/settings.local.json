@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "PowerShell(Get-ChildItem -Path \"D:\\\\PROYECTOS\\\\INMOBILIARIA\\\\inmobiliaria-front\\\\src\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" })"
+      "PowerShell(Get-ChildItem -Path \"D:\\\\PROYECTOS\\\\INMOBILIARIA\\\\inmobiliaria-front\\\\src\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" })",
+      "Bash(Select-String -Pattern \"logo|Logo|Image|width|height|h-\")"
     ]
   }
 }
