@@ -1,30 +1,14 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import usersRouter from "./routes/users.js";
 import propiedadesrouter from "./routes/propiedades.js";
 import contactoRoutes from "./routes/contacto.js";
-import winston from "winston";
+import logger from "./data/logger.js";
 import { closeConnection } from "./data/connection.js";
 import getConnection from "./data/connection.js";
 import path from "path";
-
-const logger = winston.createLogger({
-  level: "info",
-  format: winston.format.json(),
-  transports: [
-    new winston.transports.File({ filename: "error.log", level: "error" }),
-    new winston.transports.File({ filename: "combined.log" }),
-  ],
-});
-
-if (process.env.NODE_ENV !== "production") {
-  logger.add(
-    new winston.transports.Console({
-      format: winston.format.simple(),
-    })
-  );
-}
 
 getConnection().then(() => {
   const PORT = process.env.PORT || 3000;
@@ -41,34 +25,26 @@ getConnection().then(() => {
     process.env.FRONTEND_URL,
   ].filter(Boolean);
 
-  console.log("Orígenes permitidos:", allowedOrigins);
+  const corsOptions = {
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        logger.warn(`Origen no permitido por CORS: ${origin}`);
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  };
 
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        console.log("Solicitud recibida desde origen:", origin);
-        if (!origin || allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else {
-          console.log("Origen no permitido por CORS:", origin);
-          callback(new Error("Not allowed by CORS"));
-        }
-      },
-      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization"],
-      credentials: true,
-    })
-  );
+  app.use(helmet());
+  app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
+  app.use(express.json());
+  app.use(express.static(path.join(process.cwd(), "public")));
 
-  app.use((req, res, next) => {
-    console.log("Método de la solicitud:", req.method);
-    console.log("Ruta solicitada:", req.path);
-    next();
-  });
-
-  app.options("*", cors());
-
-  // Añadimos una ruta para manejar solicitudes HEAD y GET a la raíz
   app.get("/", (req, res) => {
     res.status(200).json({ message: "Bienvenido a la API de Inmobiliaria" });
   });
@@ -77,8 +53,6 @@ getConnection().then(() => {
     res.status(200).end();
   });
 
-  app.use(express.static(path.join(process.cwd(), "public")));
-  app.use(express.json());
   app.use("/api/users", usersRouter);
   app.use("/api/propiedades", propiedadesrouter);
   app.use("/api/contacto", contactoRoutes);
@@ -92,19 +66,15 @@ getConnection().then(() => {
     logger.info(`Servidor Web en el puerto: ${PORT}`);
   });
 
-  process.on("SIGINT", async () => {
+  const shutdown = async () => {
     logger.info("Cerrando servidor...");
     server.close();
     await closeConnection();
     process.exit(0);
-  });
+  };
 
-  process.on("SIGTERM", async () => {
-    logger.info("Cerrando servidor...");
-    server.close();
-    await closeConnection();
-    process.exit(0);
-  });
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }).catch((err) => {
   console.error("❌ No se pudo conectar a MongoDB:", err.message);
 });

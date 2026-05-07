@@ -29,16 +29,14 @@ const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
 const isValueProvided = (value) => value !== undefined && value !== null && value !== "";
 
-// Mensajes de error
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
-const MSG_ERROR_TITULO_LONGITUD = "El título debe tener entre 4 y 20 caracteres";
-const MSG_ERROR_HABITACIONES = "El número de habitaciones debe estar entre 0 y 10";
-const MSG_ERROR_BANOS = "El número de baños debe estar entre 0 y 10";
+const MSG_ERROR_TITULO_LONGITUD = "El título debe tener entre 4 y 50 caracteres";
+const MSG_ERROR_HABITACIONES = "El número de habitaciones debe estar entre 0 y 20";
+const MSG_ERROR_BANOS = "El número de baños debe estar entre 0 y 20";
 const MSG_ERROR_SUPERFICIE = "La superficie debe estar entre 0 y 10000 m²";
-const MSG_ERROR_UBICACION_LONGITUD = "La ubicación debe tener entre 3 y 50 caracteres";
+const MSG_ERROR_UBICACION_LONGITUD = "La ubicación debe tener entre 3 y 60 caracteres";
 const MSG_ERROR_DESCRIPCION_LONGITUD = "La descripción debe tener entre 10 y 500 caracteres si se proporciona";
 
-// Validaciones
 function validatePropiedad(propiedad, isUpdate = false) {
   const errors = [];
 
@@ -124,7 +122,6 @@ function validatePropiedad(propiedad, isUpdate = false) {
     errors.push("El campo destacada debe ser un booleano si se proporciona");
   }
 
-  // Validación para precioARG (opcional)
   if (propiedad.precioARG !== undefined && propiedad.precioARG !== null && propiedad.precioARG !== "") {
     if (isNaN(propiedad.precioARG)) {
       errors.push("El precio en ARG debe ser un número válido si se proporciona");
@@ -136,7 +133,6 @@ function validatePropiedad(propiedad, isUpdate = false) {
     }
   }
 
-  // Validación para precioDOL (opcional)
   if (propiedad.precioDOL !== undefined && propiedad.precioDOL !== null && propiedad.precioDOL !== "") {
     if (isNaN(propiedad.precioDOL)) {
       errors.push("El precio en DOL debe ser un número válido si se proporciona");
@@ -151,6 +147,30 @@ function validatePropiedad(propiedad, isUpdate = false) {
   return errors;
 }
 
+// Sube un archivo a Cloudinary y devuelve el resultado
+function uploadToCloudinary(file) {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { folder: "propiedades" },
+      (error, result) => (error ? reject(error) : resolve(result))
+    );
+    uploadStream.end(file.buffer);
+  });
+}
+
+// Extrae el public_id de una URL de Cloudinary para poder borrarla
+function getCloudinaryPublicId(url) {
+  if (!url || !url.includes("cloudinary.com")) return null;
+  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[^.]+$/);
+  return match ? match[1] : null;
+}
+
+async function deleteCloudinaryImages(urls) {
+  const publicIds = urls.map(getCloudinaryPublicId).filter(Boolean);
+  if (publicIds.length === 0) return;
+  await Promise.all(publicIds.map((id) => cloudinary.uploader.destroy(id)));
+}
+
 export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdicionalesFiles) {
   const clientmongo = await getConnection();
 
@@ -162,92 +182,54 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     garage: propiedad.garage === "true" || propiedad.garage === true,
     superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
     ubicacion: propiedad.ubicacion || "",
-    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : "venta", 
+    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : "venta",
     descripcion: propiedad.descripcion || "",
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
     precioARG: isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null,
     precioDOL: isValueProvided(propiedad.precioDOL) ? parseFloat(propiedad.precioDOL) : null,
   };
 
-  console.log("Datos recibidos en addPropiedad:", parsedPropiedad, imagenPrincipalFile, imagenesAdicionalesFiles);
-
   const validationErrors = validatePropiedad(parsedPropiedad);
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join("; "));
   }
 
-  const propiedadExistente = await getTituloPropiedad(parsedPropiedad.titulo);
+  const propiedadExistente = await clientmongo
+    .db(DATABASE)
+    .collection(PROPIEDADES_COLLECTION)
+    .findOne({ titulo: parsedPropiedad.titulo });
   if (propiedadExistente) {
     throw new Error(MSG_ERROR_NOMBRE_EXISTE);
   }
 
-  // Subir imagen principal a Cloudinary
-  let imagenPrincipalUrl = null;
-  if (imagenPrincipalFile) {
-    const result = await new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        { folder: "propiedades" },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
-      uploadStream.end(imagenPrincipalFile.buffer);
-    });
-    imagenPrincipalUrl = result.secure_url;
-  }
+  // Subir imagen principal e imágenes adicionales en paralelo
+  const [imagenPrincipalResult, ...imagenesAdicionalesResults] = await Promise.all([
+    imagenPrincipalFile ? uploadToCloudinary(imagenPrincipalFile) : Promise.resolve(null),
+    ...(imagenesAdicionalesFiles || []).map(uploadToCloudinary),
+  ]);
 
-  // Subir imágenes adicionales a Cloudinary
-  const imagenesAdicionalesUrls = [];
-  if (imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0) {
-    for (const file of imagenesAdicionalesFiles) {
-      const result = await new Promise((resolve, reject) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          { folder: "propiedades" },
-          (error, result) => {
-            if (error) reject(error);
-            else resolve(result);
-          }
-        );
-        uploadStream.end(file.buffer);
-      });
-      imagenesAdicionalesUrls.push(result.secure_url);
-    }
-  }
+  const imagenPrincipalUrl = imagenPrincipalResult ? imagenPrincipalResult.secure_url : null;
+  const imagenesAdicionalesUrls = imagenesAdicionalesResults.map((r) => r.secure_url);
 
-  return guardarPropiedad(clientmongo, parsedPropiedad, imagenPrincipalUrl, imagenesAdicionalesUrls);
-}
-
-async function getTituloPropiedad(titulo) {
-  const clientmongo = await getConnection();
-  return clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .findOne({ titulo });
-}
-
-async function guardarPropiedad(clientmongo, propiedad, imagenPrincipalUrl, imagenesAdicionalesUrls) {
   const data = {
-    titulo: propiedad.titulo,
-    tipo: propiedad.tipo,
-    habitaciones: propiedad.habitaciones,
-    banos: propiedad.banos,
-    garage: propiedad.garage,
-    superficie: propiedad.superficie,
-    ubicacion: propiedad.ubicacion,
-    tipoOperacion: propiedad.tipoOperacion, // Cambio de enVenta por tipoOperacion
-    descripcion: propiedad.descripcion,
-    destacada: propiedad.destacada || false,
+    titulo: parsedPropiedad.titulo,
+    tipo: parsedPropiedad.tipo,
+    habitaciones: parsedPropiedad.habitaciones,
+    banos: parsedPropiedad.banos,
+    garage: parsedPropiedad.garage,
+    superficie: parsedPropiedad.superficie,
+    ubicacion: parsedPropiedad.ubicacion,
+    tipoOperacion: parsedPropiedad.tipoOperacion,
+    descripcion: parsedPropiedad.descripcion,
+    destacada: parsedPropiedad.destacada || false,
     imagen: imagenPrincipalUrl || "/propiedades/casa.png",
-    imagenes: imagenesAdicionalesUrls || [],
-    precioARG: propiedad.precioARG, 
-    precioDOL: propiedad.precioDOL, 
+    imagenes: imagenesAdicionalesUrls,
+    precioARG: parsedPropiedad.precioARG,
+    precioDOL: parsedPropiedad.precioDOL,
     createdAt: new Date(),
   };
-  return clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .insertOne(data);
+
+  return clientmongo.db(DATABASE).collection(PROPIEDADES_COLLECTION).insertOne(data);
 }
 
 export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagenesAdicionalesFiles) {
@@ -261,7 +243,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     garage: propiedad.garage !== undefined ? (propiedad.garage === "true" || propiedad.garage === true) : undefined,
     superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
     ubicacion: propiedad.ubicacion || undefined,
-    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : undefined, // Cambio de enVenta por tipoOperacion
+    tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : undefined,
     descripcion: propiedad.descripcion || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
     precioARG: propiedad.precioARG !== undefined ? (isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null) : undefined,
@@ -283,46 +265,35 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
     }
   }
 
-  // Obtener la propiedad actual
   const currentPropiedad = await getPropiedad(id);
-  if (!currentPropiedad) {
-    throw new Error("Propiedad no encontrada");
+
+  // Subir nuevas imágenes en paralelo y borrar las viejas de Cloudinary al mismo tiempo
+  const uploadPromises = [
+    imagenPrincipalFile ? uploadToCloudinary(imagenPrincipalFile) : Promise.resolve(null),
+    ...(imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0
+      ? imagenesAdicionalesFiles.map(uploadToCloudinary)
+      : []),
+  ];
+
+  const deletePromises = [];
+  if (imagenPrincipalFile && currentPropiedad.imagen) {
+    deletePromises.push(deleteCloudinaryImages([currentPropiedad.imagen]));
+  }
+  if (imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0 && currentPropiedad.imagenes?.length > 0) {
+    deletePromises.push(deleteCloudinaryImages(currentPropiedad.imagenes));
   }
 
-  // Subir nueva imagen principal a Cloudinary (si se proporciona)
-  let imagenPrincipalUrl = currentPropiedad.imagen;
-  if (imagenPrincipalFile) {
-    const result = await new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        { folder: "propiedades" },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
-      uploadStream.end(imagenPrincipalFile.buffer);
-    });
-    imagenPrincipalUrl = result.secure_url;
-  }
+  const [uploadResults] = await Promise.all([
+    Promise.all(uploadPromises),
+    Promise.all(deletePromises),
+  ]);
 
-  // Subir nuevas imágenes adicionales a Cloudinary (si se proporcionan)
-  let imagenesAdicionalesUrls = currentPropiedad.imagenes;
-  if (imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0) {
-    imagenesAdicionalesUrls = [];
-    for (const file of imagenesAdicionalesFiles) {
-      const result = await new Promise((resolve, reject) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          { folder: "propiedades" },
-          (error, result) => {
-            if (error) reject(error);
-            else resolve(result);
-          }
-        );
-        uploadStream.end(file.buffer);
-      });
-      imagenesAdicionalesUrls.push(result.secure_url);
-    }
-  }
+  const [imagenPrincipalResult, ...imagenesAdicionalesResults] = uploadResults;
+  const imagenPrincipalUrl = imagenPrincipalResult ? imagenPrincipalResult.secure_url : currentPropiedad.imagen;
+  const imagenesAdicionalesUrls =
+    imagenesAdicionalesFiles && imagenesAdicionalesFiles.length > 0
+      ? imagenesAdicionalesResults.map((r) => r.secure_url)
+      : currentPropiedad.imagenes;
 
   const updateFields = {};
   if (parsedPropiedad.titulo !== undefined) updateFields.titulo = parsedPropiedad.titulo;
@@ -332,13 +303,13 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   if (parsedPropiedad.garage !== undefined) updateFields.garage = parsedPropiedad.garage;
   if (parsedPropiedad.superficie !== undefined) updateFields.superficie = parsedPropiedad.superficie;
   if (parsedPropiedad.ubicacion !== undefined) updateFields.ubicacion = parsedPropiedad.ubicacion;
-  if (parsedPropiedad.tipoOperacion !== undefined) updateFields.tipoOperacion = parsedPropiedad.tipoOperacion; // Cambio de enVenta por tipoOperacion
+  if (parsedPropiedad.tipoOperacion !== undefined) updateFields.tipoOperacion = parsedPropiedad.tipoOperacion;
   if (parsedPropiedad.descripcion !== undefined) updateFields.descripcion = parsedPropiedad.descripcion;
   if (parsedPropiedad.destacada !== undefined) updateFields.destacada = parsedPropiedad.destacada;
-  if (parsedPropiedad.precioARG !== undefined) updateFields.precioARG = parsedPropiedad.precioARG; // Cambio de precio a precioARG
-  if (parsedPropiedad.precioDOL !== undefined) updateFields.precioDOL = parsedPropiedad.precioDOL; // Nuevo campo precioDOL
-  if (imagenPrincipalFile) updateFields.imagen = imagenPrincipalUrl;
-  if (imagenesAdicionalesFiles) updateFields.imagenes = imagenesAdicionalesUrls;
+  if (parsedPropiedad.precioARG !== undefined) updateFields.precioARG = parsedPropiedad.precioARG;
+  if (parsedPropiedad.precioDOL !== undefined) updateFields.precioDOL = parsedPropiedad.precioDOL;
+  updateFields.imagen = imagenPrincipalUrl;
+  updateFields.imagenes = imagenesAdicionalesUrls;
 
   return clientmongo
     .db(DATABASE)
@@ -354,113 +325,69 @@ export async function getPropiedadesByFilters(filtros) {
     query.ubicacion = { $regex: filtros.ubicacion, $options: "i" };
   }
 
-  // Manejar tanto tipoOperacion (nuevo) como enVenta (legacy)
   if (filtros.tipoOperacion) {
-    const tiposOperacion = filtros.tipoOperacion.split(",").map(tipo => tipo.toLowerCase());
-    
-    // Crear consulta que maneje ambos formatos
-    const orConditions = [];
-    
-    // Para propiedades nuevas con tipoOperacion
-    orConditions.push({
-      tipoOperacion: { $in: tiposOperacion }
-    });
-    
-    // Para propiedades viejas con enVenta (compatibilidad)
-    if (tiposOperacion.includes("venta")) {
-      orConditions.push({ enVenta: true });
-    }
-    if (tiposOperacion.includes("alquiler")) {
-      orConditions.push({ enVenta: false });
-    }
-    
+    const tiposOperacion = filtros.tipoOperacion.split(",").map((tipo) => tipo.toLowerCase());
+    const orConditions = [{ tipoOperacion: { $in: tiposOperacion } }];
+
+    if (tiposOperacion.includes("venta")) orConditions.push({ enVenta: true });
+    if (tiposOperacion.includes("alquiler")) orConditions.push({ enVenta: false });
+
     query.$or = orConditions;
   }
-  
+
   if (filtros.tipo) {
-    const tipos = filtros.tipo.split(",");
-    query.tipo = { $in: tipos };
+    query.tipo = { $in: filtros.tipo.split(",") };
   }
-  
+
+  // habitaciones: si vienen ambos filtros se combinan correctamente
   if (filtros.habitaciones) {
     const habitacionesArray = filtros.habitaciones.split(",").map((h) => parseInt(h));
-    query.habitaciones = { $in: habitacionesArray };
+    query.habitaciones = { ...query.habitaciones, $in: habitacionesArray };
   }
-  
   if (filtros.habitacionesMin) {
-    query.habitaciones = { $gte: parseInt(filtros.habitacionesMin) };
+    query.habitaciones = { ...query.habitaciones, $gte: parseInt(filtros.habitacionesMin) };
   }
-  
+
+  // banos: mismo enfoque
   if (filtros.banos) {
     const banosArray = filtros.banos.split(",").map((b) => parseInt(b));
-    query.banos = { $in: banosArray };
+    query.banos = { ...query.banos, $in: banosArray };
   }
-  
   if (filtros.banosMin) {
-    query.banos = { $gte: parseInt(filtros.banosMin) };
+    query.banos = { ...query.banos, $gte: parseInt(filtros.banosMin) };
   }
-  
+
   if (filtros.garage) {
     query.garage = filtros.garage === "true";
   }
-  
+
   if (filtros.superficieMin || filtros.superficieMax) {
     query.superficie = {};
-    if (filtros.superficieMin && filtros.superficieMin !== "") {
-      query.superficie.$gte = parseInt(filtros.superficieMin);
-    }
-    if (filtros.superficieMax && filtros.superficieMax !== "") {
-      query.superficie.$lte = parseInt(filtros.superficieMax);
-    }
-    if (Object.keys(query.superficie).length === 0) {
-      delete query.superficie;
-    }
+    if (filtros.superficieMin) query.superficie.$gte = parseInt(filtros.superficieMin);
+    if (filtros.superficieMax) query.superficie.$lte = parseInt(filtros.superficieMax);
   }
 
-  // Filtro para precioARG
   if (filtros.precioARGMin || filtros.precioARGMax) {
     query.precioARG = {};
-    if (filtros.precioARGMin && filtros.precioARGMin !== "") {
-      query.precioARG.$gte = parseFloat(filtros.precioARGMin);
-    }
-    if (filtros.precioARGMax && filtros.precioARGMax !== "") {
-      query.precioARG.$lte = parseFloat(filtros.precioARGMax);
-    }
-    if (Object.keys(query.precioARG).length === 0) {
-      delete query.precioARG;
-    }
+    if (filtros.precioARGMin) query.precioARG.$gte = parseFloat(filtros.precioARGMin);
+    if (filtros.precioARGMax) query.precioARG.$lte = parseFloat(filtros.precioARGMax);
   }
 
-  // Filtro para precioDOL
   if (filtros.precioDOLMin || filtros.precioDOLMax) {
     query.precioDOL = {};
-    if (filtros.precioDOLMin && filtros.precioDOLMin !== "") {
-      query.precioDOL.$gte = parseFloat(filtros.precioDOLMin);
-    }
-    if (filtros.precioDOLMax && filtros.precioDOLMax !== "") {
-      query.precioDOL.$lte = parseFloat(filtros.precioDOLMax);
-    }
-    if (Object.keys(query.precioDOL).length === 0) {
-      delete query.precioDOL;
-    }
+    if (filtros.precioDOLMin) query.precioDOL.$gte = parseFloat(filtros.precioDOLMin);
+    if (filtros.precioDOLMax) query.precioDOL.$lte = parseFloat(filtros.precioDOLMax);
   }
 
-  try {
-    const propiedades = await clientmongo
-      .db(DATABASE)
-      .collection(PROPIEDADES_COLLECTION)
-      .find(query)
-      .toArray();
-    
-    // Normalizar todas las propiedades
-    return propiedades.map(normalizarPropiedad);
-  } catch (error) {
-    console.error("Error al obtener propiedades por filtros:", error);
-    throw error;
-  }
+  const propiedades = await clientmongo
+    .db(DATABASE)
+    .collection(PROPIEDADES_COLLECTION)
+    .find(query)
+    .toArray();
+
+  return propiedades.map(normalizarPropiedad);
 }
 
-// Función para normalizar propiedades (convertir enVenta a tipoOperacion)
 function normalizarPropiedad(propiedad) {
   if (propiedad.enVenta !== undefined && !propiedad.tipoOperacion) {
     propiedad.tipoOperacion = propiedad.enVenta ? "venta" : "alquiler";
@@ -475,8 +402,7 @@ export async function listarPropiedades() {
     .collection(PROPIEDADES_COLLECTION)
     .find()
     .toArray();
-  
-  // Normalizar todas las propiedades
+
   return propiedades.map(normalizarPropiedad);
 }
 
@@ -486,12 +412,11 @@ export async function getPropiedad(id) {
     .db(DATABASE)
     .collection(PROPIEDADES_COLLECTION)
     .findOne({ _id: new ObjectId(id) });
-  
+
   if (!propiedad) {
     throw new Error("Propiedad no encontrada");
   }
-  
-  // Normalizar la propiedad
+
   return normalizarPropiedad(propiedad);
 }
 
@@ -500,10 +425,21 @@ export async function deletePropiedad(id) {
 
   const propiedad = await getPropiedad(id);
 
-  return clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .deleteOne({ _id: new ObjectId(id) });
+  // Borrar imágenes de Cloudinary en paralelo con la eliminación en MongoDB
+  const urlsABorrar = [
+    propiedad.imagen,
+    ...(propiedad.imagenes || []),
+  ].filter(Boolean);
+
+  await Promise.all([
+    deleteCloudinaryImages(urlsABorrar),
+    clientmongo
+      .db(DATABASE)
+      .collection(PROPIEDADES_COLLECTION)
+      .deleteOne({ _id: new ObjectId(id) }),
+  ]);
+
+  return { deletedCount: 1 };
 }
 
 export async function getPropiedadesDestacadas() {
@@ -514,8 +450,7 @@ export async function getPropiedadesDestacadas() {
     .find({ destacada: true })
     .limit(3)
     .toArray();
-  
-  // Normalizar todas las propiedades
+
   return propiedades.map(normalizarPropiedad);
 }
 
@@ -536,15 +471,6 @@ export async function cambiarPropiedadDestacada(id, destacada) {
     }
   }
 
-  const propiedadExistente = await clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .findOne({ _id: new ObjectId(id) });
-
-  if (!propiedadExistente) {
-    throw new Error("Propiedad no encontrada");
-  }
-
   const result = await clientmongo
     .db(DATABASE)
     .collection(PROPIEDADES_COLLECTION)
@@ -553,6 +479,10 @@ export async function cambiarPropiedadDestacada(id, destacada) {
       { $set: { destacada } },
       { returnDocument: "after" }
     );
+
+  if (!result) {
+    throw new Error("Propiedad no encontrada");
+  }
 
   return result;
 }

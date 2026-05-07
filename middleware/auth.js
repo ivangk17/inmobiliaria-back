@@ -1,25 +1,7 @@
 import jwt from "jsonwebtoken";
-import winston from "winston";
-
-const logger = winston.createLogger({
-  level: "info",
-  format: winston.format.json(),
-  transports: [
-    new winston.transports.File({ filename: "error.log", level: "error" }),
-    new winston.transports.File({ filename: "combined.log" }),
-  ],
-});
-
-if (process.env.NODE_ENV !== "production") {
-  logger.add(
-    new winston.transports.Console({
-      format: winston.format.simple(),
-    })
-  );
-}
+import logger from "../data/logger.js";
 
 const authMiddleware = (req, res, next) => {
-  // Permitir solicitudes OPTIONS sin autenticación
   if (req.method === "OPTIONS") {
     return next();
   }
@@ -33,11 +15,10 @@ const authMiddleware = (req, res, next) => {
   const token = authHeader.split(" ")[1];
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    logger.info("Token válido verificado");
     req.user = decoded;
     next();
   } catch (error) {
-    logger.error("Error al verificar el token:", error.message);
+    logger.error(`Error al verificar el token: ${error.message}`);
     return res.status(401).json({ message: "Token inválido o expirado" });
   }
 };

@@ -1,7 +1,16 @@
 import express from "express";
+import rateLimit from "express-rate-limit";
 import { addUser, findByCredential, generateAuthToken } from "../data/user.js";
 
 const usersRouter = express.Router();
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { message: "Demasiados intentos de inicio de sesión, intente de nuevo en 15 minutos" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 usersRouter.post("/register", async (req, res) => {
   try {
@@ -12,7 +21,7 @@ usersRouter.post("/register", async (req, res) => {
   }
 });
 
-usersRouter.post("/login", async (req, res) => {
+usersRouter.post("/login", loginLimiter, async (req, res) => {
   try {
     const user = await findByCredential(req.body.email, req.body.password);
     const token = await generateAuthToken(user);

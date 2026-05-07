@@ -29,13 +29,3 @@ export async function closeConnection() {
     console.log("Conexión a MongoDB cerrada");
   }
 }
-
-process.on("SIGINT", async () => {
-  await closeConnection();
-  process.exit(0);
-});
-
-process.on("SIGTERM", async () => {
-  await closeConnection();
-  process.exit(0);
-});
