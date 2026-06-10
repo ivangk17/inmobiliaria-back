@@ -2,9 +2,19 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import { Resend } from "resend";
 import { saveContact } from "../data/contacto.js";
+import logger from "../data/logger.js";
 
 const router = express.Router();
-const resend = new Resend(process.env.RESEND_API_KEY);
+
+// Instanciación diferida: el constructor de Resend lanza error si falta la API key,
+// y no debe impedir que el servidor arranque
+let resendClient = null;
+function getResend() {
+  if (!resendClient) {
+    resendClient = new Resend(process.env.RESEND_API_KEY);
+  }
+  return resendClient;
+}
 
 const contactLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -24,7 +34,10 @@ function escapeHtml(str) {
 }
 
 router.post("/", contactLimiter, async (req, res) => {
-  const { name, email, telefono, message } = req.body;
+  const name = typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
+  const email = typeof req.body.email === "string" ? req.body.email.trim() : req.body.email;
+  const telefono = typeof req.body.telefono === "string" ? req.body.telefono.trim() : req.body.telefono;
+  const message = typeof req.body.message === "string" ? req.body.message.trim() : req.body.message;
 
   const errors = [];
 
@@ -59,18 +72,21 @@ router.post("/", contactLimiter, async (req, res) => {
   }
 
   try {
-    await saveContact({ name, email, telefono, message });
-
     if (!process.env.RESEND_API_KEY) {
       throw new Error("Falta configurar RESEND_API_KEY");
     }
+    if (!process.env.EMAIL_RECEIVER) {
+      throw new Error("Falta configurar EMAIL_RECEIVER");
+    }
+
+    await saveContact({ name, email, telefono, message });
 
     const safeName = escapeHtml(name);
     const safeEmail = escapeHtml(email);
     const safeTelefono = escapeHtml(telefono);
     const safeMessage = escapeHtml(message);
 
-    const { error: sendError } = await resend.emails.send({
+    const { error: sendError } = await getResend().emails.send({
       from: process.env.EMAIL_SENDER || "Inmobiliaria Folino <no-reply@fiorejfolinopropiedades.ar>",
       to: [process.env.EMAIL_RECEIVER],
       subject: `Nuevo mensaje de ${safeName}`,
@@ -96,10 +112,7 @@ router.post("/", contactLimiter, async (req, res) => {
 
     return res.status(200).json({ message: "Mensaje enviado con éxito" });
   } catch (error) {
-    console.error("Error al procesar el contacto:", {
-      message: error?.message,
-      code: error?.code,
-    });
+    logger.error(`Error al procesar el contacto: ${error?.message} (code: ${error?.code})`);
     return res.status(500).json({ message: "Error al procesar el contacto" });
   }
 });

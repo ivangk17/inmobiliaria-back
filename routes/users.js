@@ -1,6 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { addUser, findByCredential, generateAuthToken } from "../data/user.js";
+import authMiddleware from "../middleware/auth.js";
 
 const usersRouter = express.Router();
 
@@ -12,7 +13,16 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-usersRouter.post("/register", async (req, res) => {
+// Solo un admin autenticado puede crear nuevos usuarios.
+// Para crear el primer usuario en una base vacía, setear ALLOW_OPEN_REGISTER=true temporalmente.
+const registerGuard = (req, res, next) => {
+  if (process.env.ALLOW_OPEN_REGISTER === "true") {
+    return next();
+  }
+  return authMiddleware(req, res, next);
+};
+
+usersRouter.post("/register", registerGuard, async (req, res) => {
   try {
     const result = await addUser(req.body);
     res.send(result);

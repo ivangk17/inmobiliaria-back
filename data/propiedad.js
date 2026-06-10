@@ -29,6 +29,8 @@ const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
 const isValueProvided = (value) => value !== undefined && value !== null && value !== "";
 
+const trimOrEmpty = (value) => (typeof value === "string" ? value.trim() : "");
+
 const MSG_ERROR_NOMBRE_EXISTE = "El nombre de la propiedad ya existe";
 const MSG_ERROR_TITULO_LONGITUD = "El título debe tener entre 4 y 50 caracteres";
 const MSG_ERROR_HABITACIONES = "El número de habitaciones debe estar entre 0 y 20";
@@ -175,15 +177,15 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
   const clientmongo = await getConnection();
 
   const parsedPropiedad = {
-    titulo: propiedad.titulo || "",
-    tipo: propiedad.tipo || "",
+    titulo: trimOrEmpty(propiedad.titulo),
+    tipo: trimOrEmpty(propiedad.tipo),
     habitaciones: isValueProvided(propiedad.habitaciones) ? parseInt(propiedad.habitaciones, 10) : undefined,
     banos: isValueProvided(propiedad.banos) ? parseInt(propiedad.banos, 10) : undefined,
     garage: propiedad.garage === "true" || propiedad.garage === true,
     superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
-    ubicacion: propiedad.ubicacion || "",
+    ubicacion: trimOrEmpty(propiedad.ubicacion),
     tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : "venta",
-    descripcion: propiedad.descripcion || "",
+    descripcion: trimOrEmpty(propiedad.descripcion),
     destacada: propiedad.destacada === "true" || propiedad.destacada === true,
     precioARG: isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null,
     precioDOL: isValueProvided(propiedad.precioDOL) ? parseFloat(propiedad.precioDOL) : null,
@@ -236,15 +238,15 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
   const clientmongo = await getConnection();
 
   const parsedPropiedad = {
-    titulo: propiedad.titulo || undefined,
-    tipo: propiedad.tipo || undefined,
+    titulo: trimOrEmpty(propiedad.titulo) || undefined,
+    tipo: trimOrEmpty(propiedad.tipo) || undefined,
     habitaciones: isValueProvided(propiedad.habitaciones) ? parseInt(propiedad.habitaciones, 10) : undefined,
     banos: isValueProvided(propiedad.banos) ? parseInt(propiedad.banos, 10) : undefined,
     garage: propiedad.garage !== undefined ? (propiedad.garage === "true" || propiedad.garage === true) : undefined,
     superficie: isValueProvided(propiedad.superficie) ? parseInt(propiedad.superficie, 10) : undefined,
-    ubicacion: propiedad.ubicacion || undefined,
+    ubicacion: trimOrEmpty(propiedad.ubicacion) || undefined,
     tipoOperacion: propiedad.tipoOperacion ? propiedad.tipoOperacion.toLowerCase() : undefined,
-    descripcion: propiedad.descripcion || undefined,
+    descripcion: trimOrEmpty(propiedad.descripcion) || undefined,
     destacada: propiedad.destacada !== undefined ? (propiedad.destacada === "true" || propiedad.destacada === true) : undefined,
     precioARG: propiedad.precioARG !== undefined ? (isValueProvided(propiedad.precioARG) ? parseFloat(propiedad.precioARG) : null) : undefined,
     precioDOL: propiedad.precioDOL !== undefined ? (isValueProvided(propiedad.precioDOL) ? parseFloat(propiedad.precioDOL) : null) : undefined,
@@ -377,6 +379,15 @@ export async function getPropiedadesByFilters(filtros) {
     query.precioDOL = {};
     if (filtros.precioDOLMin) query.precioDOL.$gte = parseFloat(filtros.precioDOLMin);
     if (filtros.precioDOLMax) query.precioDOL.$lte = parseFloat(filtros.precioDOLMax);
+  }
+
+  // precioMin/precioMax genéricos: la propiedad matchea si su precio en ARG o en DOL cae en el rango
+  if (filtros.precioMin || filtros.precioMax) {
+    const rango = {};
+    if (filtros.precioMin) rango.$gte = parseFloat(filtros.precioMin);
+    if (filtros.precioMax) rango.$lte = parseFloat(filtros.precioMax);
+    const condicionPrecio = { $or: [{ precioARG: rango }, { precioDOL: rango }] };
+    query.$and = [...(query.$and || []), condicionPrecio];
   }
 
   const propiedades = await clientmongo

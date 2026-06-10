@@ -9,6 +9,9 @@ export async function addUser(user) {
   const clientmongo = await getConnection();
 
   // Validaciones
+  if (typeof user.email === "string") {
+    user.email = user.email.trim().toLowerCase();
+  }
   if (!user.email || typeof user.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email)) {
     throw new Error("El email no es válido");
   }
@@ -41,14 +44,15 @@ export async function addUser(user) {
 export async function findByCredential(email, password) {
   const clientmongo = await getConnection();
 
-  if (!email || !password) {
+  if (!email || !password || typeof email !== "string" || typeof password !== "string") {
     throw new Error("Credenciales no válidas");
   }
 
+  // Se busca también el email tal cual fue ingresado por compatibilidad con usuarios ya guardados sin normalizar
   const user = await clientmongo
     .db(DATABASE)
     .collection(USERS_COLECCTION)
-    .findOne({ email: email });
+    .findOne({ email: { $in: [email.trim(), email.trim().toLowerCase()] } });
 
   if (!user) {
     throw new Error("Credenciales no válidas");
