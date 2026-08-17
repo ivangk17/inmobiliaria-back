@@ -1,6 +1,7 @@
 import getConnection from "./connection.js";
 import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
+import AppError from "./AppError.js";
 
 const DATABASE = process.env.DATABASE;
 const USERS_COLECCTION = process.env.USERS_COLECCTION;
@@ -13,13 +14,13 @@ export async function addUser(user) {
     user.email = user.email.trim().toLowerCase();
   }
   if (!user.email || typeof user.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email)) {
-    throw new Error("El email no es válido");
+    throw new AppError(400, "El email no es válido");
   }
   if (!user.password || typeof user.password !== "string" || user.password.length < 6) {
-    throw new Error("La contraseña debe tener al menos 6 caracteres");
+    throw new AppError(400, "La contraseña debe tener al menos 6 caracteres");
   }
   if (!user.name || typeof user.name !== "string") {
-    throw new Error("El nombre es requerido");
+    throw new AppError(400, "El nombre es requerido");
   }
 
   const existingUser = await clientmongo
@@ -28,7 +29,7 @@ export async function addUser(user) {
     .findOne({ email: user.email });
 
   if (existingUser) {
-    throw new Error("El email ya está registrado");
+    throw new AppError(409, "El email ya está registrado");
   }
 
   // Whitelist explícita: nunca insertar req.body directo (mass assignment).
@@ -53,7 +54,7 @@ export async function findByCredential(email, password) {
   const clientmongo = await getConnection();
 
   if (!email || !password || typeof email !== "string" || typeof password !== "string") {
-    throw new Error("Credenciales no válidas");
+    throw new AppError(401, "Credenciales no válidas");
   }
 
   // Se busca también el email tal cual fue ingresado por compatibilidad con usuarios ya guardados sin normalizar
@@ -63,13 +64,13 @@ export async function findByCredential(email, password) {
     .findOne({ email: { $in: [email.trim(), email.trim().toLowerCase()] } });
 
   if (!user) {
-    throw new Error("Credenciales no válidas");
+    throw new AppError(401, "Credenciales no válidas");
   }
 
   const isMatch = await bcryptjs.compare(password, user.password);
 
   if (!isMatch) {
-    throw new Error("Credenciales no válidas");
+    throw new AppError(401, "Credenciales no válidas");
   }
 
   return user;

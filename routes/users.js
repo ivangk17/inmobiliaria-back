@@ -27,22 +27,22 @@ const registerGuard = (req, res, next) => {
   });
 };
 
-usersRouter.post("/register", loginLimiter, registerGuard, async (req, res) => {
+usersRouter.post("/register", loginLimiter, registerGuard, async (req, res, next) => {
   try {
     const result = await addUser(req.body);
-    res.send(result);
+    res.status(201).json({ id: result.insertedId });
   } catch (error) {
-    res.status(400).send({ message: error.message });
+    next(error);
   }
 });
 
-usersRouter.post("/login", loginLimiter, async (req, res) => {
+usersRouter.post("/login", loginLimiter, async (req, res, next) => {
   try {
     const user = await findByCredential(req.body.email, req.body.password);
     const token = await generateAuthToken(user);
-    res.send({ token, user: { _id: user._id, email: user.email, name: user.name } });
+    res.json({ token, user: { _id: user._id, email: user.email, name: user.name } });
   } catch (error) {
-    res.status(401).send({ message: error.message });
+    next(error);
   }
 });
 

@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import getConnection from "./connection.js";
 import multer from "multer";
 import cloudinary from "./cloudinary.js";
+import AppError from "./AppError.js";
 import path from "path";
 
 const storage = multer.memoryStorage();
@@ -21,13 +22,28 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  // files acota el total (1 principal + 10 adicionales); sin esto multer acepta
+  // 21 archivos de 5MB en memoria por request.
+  limits: { fileSize: 5 * 1024 * 1024, files: 11, fields: 20 },
 });
 
 const DATABASE = process.env.DATABASE;
 const PROPIEDADES_COLLECTION = process.env.PROPIEDADES_COLECCTION;
 
 const isValueProvided = (value) => value !== undefined && value !== null && value !== "";
+
+// El input del usuario va a un $regex que evalúa el servidor de Mongo: sin
+// escapar, un patrón tipo "(a+)+$" es un ReDoS contra la base.
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const MAX_LIMIT = 50;
+
+// Normaliza ?page&limit con tope duro, para no devolver la colección entera.
+function parsePaginacion({ page, limit } = {}) {
+  const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+  const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || MAX_LIMIT, 1), MAX_LIMIT);
+  return { page: parsedPage, limit: parsedLimit, skip: (parsedPage - 1) * parsedLimit };
+}
 
 const trimOrEmpty = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -193,7 +209,7 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
 
   const validationErrors = validatePropiedad(parsedPropiedad);
   if (validationErrors.length > 0) {
-    throw new Error(validationErrors.join("; "));
+    throw new AppError(400, validationErrors.join("; "));
   }
 
   const propiedadExistente = await clientmongo
@@ -201,7 +217,7 @@ export async function addPropiedad(propiedad, imagenPrincipalFile, imagenesAdici
     .collection(PROPIEDADES_COLLECTION)
     .findOne({ titulo: parsedPropiedad.titulo });
   if (propiedadExistente) {
-    throw new Error(MSG_ERROR_NOMBRE_EXISTE);
+    throw new AppError(409, MSG_ERROR_NOMBRE_EXISTE);
   }
 
   // Subir imagen principal e imágenes adicionales en paralelo
@@ -254,7 +270,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
 
   const validationErrors = validatePropiedad(parsedPropiedad, true);
   if (validationErrors.length > 0) {
-    throw new Error(validationErrors.join("; "));
+    throw new AppError(400, validationErrors.join("; "));
   }
 
   if (parsedPropiedad.titulo) {
@@ -263,7 +279,7 @@ export async function updatePropiedad(id, propiedad, imagenPrincipalFile, imagen
       .collection(PROPIEDADES_COLLECTION)
       .findOne({ titulo: parsedPropiedad.titulo, _id: { $ne: new ObjectId(id) } });
     if (propiedadExistente) {
-      throw new Error(MSG_ERROR_NOMBRE_EXISTE);
+      throw new AppError(409, MSG_ERROR_NOMBRE_EXISTE);
     }
   }
 
@@ -323,8 +339,8 @@ export async function getPropiedadesByFilters(filtros) {
   const clientmongo = await getConnection();
   const query = {};
 
-  if (filtros.ubicacion) {
-    query.ubicacion = { $regex: filtros.ubicacion, $options: "i" };
+  if (filtros.ubicacion && typeof filtros.ubicacion === "string") {
+    query.ubicacion = { $regex: escapeRegex(filtros.ubicacion), $options: "i" };
   }
 
   if (filtros.tipoOperacion) {
@@ -390,13 +406,15 @@ export async function getPropiedadesByFilters(filtros) {
     query.$and = [...(query.$and || []), condicionPrecio];
   }
 
-  const propiedades = await clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .find(query)
-    .toArray();
+  const { page, limit, skip } = parsePaginacion(filtros);
+  const coleccion = clientmongo.db(DATABASE).collection(PROPIEDADES_COLLECTION);
 
-  return propiedades.map(normalizarPropiedad);
+  const [propiedades, total] = await Promise.all([
+    coleccion.find(query).skip(skip).limit(limit).toArray(),
+    coleccion.countDocuments(query),
+  ]);
+
+  return { items: propiedades.map(normalizarPropiedad), total, page };
 }
 
 function normalizarPropiedad(propiedad) {
@@ -406,15 +424,17 @@ function normalizarPropiedad(propiedad) {
   return propiedad;
 }
 
-export async function listarPropiedades() {
+export async function listarPropiedades(opciones) {
   const clientmongo = await getConnection();
-  const propiedades = await clientmongo
-    .db(DATABASE)
-    .collection(PROPIEDADES_COLLECTION)
-    .find()
-    .toArray();
+  const { page, limit, skip } = parsePaginacion(opciones);
+  const coleccion = clientmongo.db(DATABASE).collection(PROPIEDADES_COLLECTION);
 
-  return propiedades.map(normalizarPropiedad);
+  const [propiedades, total] = await Promise.all([
+    coleccion.find().skip(skip).limit(limit).toArray(),
+    coleccion.countDocuments(),
+  ]);
+
+  return { items: propiedades.map(normalizarPropiedad), total, page };
 }
 
 export async function getPropiedad(id) {
@@ -425,7 +445,7 @@ export async function getPropiedad(id) {
     .findOne({ _id: new ObjectId(id) });
 
   if (!propiedad) {
-    throw new Error("Propiedad no encontrada");
+    throw new AppError(404, "Propiedad no encontrada");
   }
 
   return normalizarPropiedad(propiedad);
@@ -442,7 +462,7 @@ export async function deletePropiedad(id) {
     ...(propiedad.imagenes || []),
   ].filter(Boolean);
 
-  await Promise.all([
+  const [, result] = await Promise.all([
     deleteCloudinaryImages(urlsABorrar),
     clientmongo
       .db(DATABASE)
@@ -450,7 +470,7 @@ export async function deletePropiedad(id) {
       .deleteOne({ _id: new ObjectId(id) }),
   ]);
 
-  return { deletedCount: 1 };
+  return { deletedCount: result.deletedCount };
 }
 
 export async function getPropiedadesDestacadas() {
@@ -469,7 +489,7 @@ export async function cambiarPropiedadDestacada(id, destacada) {
   const clientmongo = await getConnection();
 
   if (typeof destacada !== "boolean") {
-    throw new Error("El campo destacada debe ser un booleano");
+    throw new AppError(400, "El campo destacada debe ser un booleano");
   }
 
   if (destacada) {
@@ -478,7 +498,7 @@ export async function cambiarPropiedadDestacada(id, destacada) {
       .collection(PROPIEDADES_COLLECTION)
       .countDocuments({ destacada: true });
     if (destacadasCount >= 3) {
-      throw new Error("No se pueden destacar más de 3 propiedades.");
+      throw new AppError(409, "No se pueden destacar más de 3 propiedades.");
     }
   }
 
@@ -492,7 +512,7 @@ export async function cambiarPropiedadDestacada(id, destacada) {
     );
 
   if (!result) {
-    throw new Error("Propiedad no encontrada");
+    throw new AppError(404, "Propiedad no encontrada");
   }
 
   return result;

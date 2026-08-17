@@ -10,6 +10,7 @@ import {
   cambiarPropiedadDestacada,
   upload,
 } from "../data/propiedad.js";
+import AppError from "../data/AppError.js";
 import authMiddleware from "../middleware/auth.js";
 import { param, validationResult } from "express-validator";
 
@@ -25,46 +26,54 @@ const respondValidationErrors = (req, res) => {
   return false;
 };
 
+// Listados públicos y casi estáticos: 60s de caché sacan la mayor parte de la carga repetida.
+const cachePublico = (req, res, next) => {
+  res.set("Cache-Control", "public, max-age=60");
+  next();
+};
+
 const uploadMiddleware = upload.fields([
   { name: "imagenPrincipal", maxCount: 1 },
-  { name: "imagenesAdicionales", maxCount: 20 },
+  { name: "imagenesAdicionales", maxCount: 10 },
 ]);
 
-propiedadesrouter.post("/crearPropiedad", authMiddleware, async (req, res) => {
-  uploadMiddleware(req, res, async (err) => {
-    if (err) {
-      return res.status(400).json({ message: err.message });
-    }
-    try {
-      const imagenPrincipalFile = req.files["imagenPrincipal"]?.[0] ?? null;
-      const imagenesAdicionalesFiles = req.files["imagenesAdicionales"] ?? [];
-      const result = await addPropiedad(req.body, imagenPrincipalFile, imagenesAdicionalesFiles);
-      res.json(result);
-    } catch (error) {
-      res.status(400).json({ message: error.message });
-    }
-  });
-});
+// Los errores de multer (tamaño, cantidad, tipo de archivo) son seguros de mostrar.
+const correrUpload = (req, res) =>
+  new Promise((resolve, reject) =>
+    uploadMiddleware(req, res, (err) => (err ? reject(new AppError(400, err.message)) : resolve()))
+  );
 
-propiedadesrouter.get("/listarPropiedades", async (req, res) => {
+propiedadesrouter.post("/crearPropiedad", authMiddleware, async (req, res, next) => {
   try {
-    const result = await listarPropiedades();
+    await correrUpload(req, res);
+    const imagenPrincipalFile = req.files["imagenPrincipal"]?.[0] ?? null;
+    const imagenesAdicionalesFiles = req.files["imagenesAdicionales"] ?? [];
+    const result = await addPropiedad(req.body, imagenPrincipalFile, imagenesAdicionalesFiles);
     res.json(result);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    next(error);
+  }
+});
+
+propiedadesrouter.get("/listarPropiedades", cachePublico, async (req, res, next) => {
+  try {
+    const result = await listarPropiedades(req.query);
+    res.json(result);
+  } catch (error) {
+    next(error);
   }
 });
 
 propiedadesrouter.get(
   "/listarPropiedades/:id",
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
-  async (req, res) => {
+  async (req, res, next) => {
     if (respondValidationErrors(req, res)) return;
     try {
       const result = await getPropiedad(req.params.id);
       res.json(result);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      next(error);
     }
   }
 );
@@ -73,30 +82,26 @@ propiedadesrouter.put(
   "/actualizarPropiedad/:id",
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
-  async (req, res) => {
+  async (req, res, next) => {
     if (respondValidationErrors(req, res)) return;
-    uploadMiddleware(req, res, async (err) => {
-      if (err) {
-        return res.status(400).json({ message: err.message });
-      }
-      try {
-        const imagenPrincipalFile = req.files["imagenPrincipal"]?.[0] ?? null;
-        const imagenesAdicionalesFiles = req.files["imagenesAdicionales"] ?? null;
-        const result = await updatePropiedad(req.params.id, req.body, imagenPrincipalFile, imagenesAdicionalesFiles);
-        res.json(result);
-      } catch (error) {
-        res.status(400).json({ message: error.message });
-      }
-    });
+    try {
+      await correrUpload(req, res);
+      const imagenPrincipalFile = req.files["imagenPrincipal"]?.[0] ?? null;
+      const imagenesAdicionalesFiles = req.files["imagenesAdicionales"] ?? null;
+      const result = await updatePropiedad(req.params.id, req.body, imagenPrincipalFile, imagenesAdicionalesFiles);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
   }
 );
 
-propiedadesrouter.get("/propiedadesfiltros", async (req, res) => {
+propiedadesrouter.get("/propiedadesfiltros", cachePublico, async (req, res, next) => {
   try {
     const propiedades = await getPropiedadesByFilters(req.query);
     res.json(propiedades);
   } catch (error) {
-    res.status(500).json({ message: "Error al obtener propiedades por filtros" });
+    next(error);
   }
 });
 
@@ -104,23 +109,23 @@ propiedadesrouter.delete(
   "/borrarPropiedad/:id",
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
-  async (req, res) => {
+  async (req, res, next) => {
     if (respondValidationErrors(req, res)) return;
     try {
       const result = await deletePropiedad(req.params.id);
       res.json(result);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      next(error);
     }
   }
 );
 
-propiedadesrouter.get("/destacadas", async (req, res) => {
+propiedadesrouter.get("/destacadas", cachePublico, async (req, res, next) => {
   try {
     const propiedadesDestacadas = await getPropiedadesDestacadas();
     res.json(propiedadesDestacadas);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    next(error);
   }
 });
 
@@ -128,14 +133,14 @@ propiedadesrouter.put(
   "/cambiarDestacada/:id",
   authMiddleware,
   [param("id").isMongoId().withMessage("El ID proporcionado no es válido")],
-  async (req, res) => {
+  async (req, res, next) => {
     if (respondValidationErrors(req, res)) return;
     try {
       const { destacada } = req.body;
       const propiedad = await cambiarPropiedadDestacada(req.params.id, destacada);
       res.json(propiedad);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      next(error);
     }
   }
 );

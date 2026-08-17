@@ -2,10 +2,6 @@ import jwt from "jsonwebtoken";
 import logger from "../data/logger.js";
 
 const authMiddleware = (req, res, next) => {
-  if (req.method === "OPTIONS") {
-    return next();
-  }
-
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     logger.warn("Intento de acceso sin token");

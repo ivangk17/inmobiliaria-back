@@ -8,9 +8,20 @@ import contactoRoutes from "./routes/contacto.js";
 import logger from "./data/logger.js";
 import { closeConnection } from "./data/connection.js";
 import getConnection from "./data/connection.js";
-import path from "path";
+import AppError from "./data/AppError.js";
 
-const REQUIRED_ENV_VARS = ["MONGODB", "DATABASE", "PROPIEDADES_COLECCTION", "USERS_COLECCTION", "JWT_SECRET"];
+const REQUIRED_ENV_VARS = [
+  "MONGODB",
+  "DATABASE",
+  "PROPIEDADES_COLECCTION",
+  "USERS_COLECCTION",
+  "JWT_SECRET",
+  "RESEND_API_KEY",
+  "EMAIL_RECEIVER",
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+];
 const missingEnvVars = REQUIRED_ENV_VARS.filter((name) => !process.env[name]);
 if (missingEnvVars.length > 0) {
   logger.error(`Faltan variables de entorno requeridas: ${missingEnvVars.join(", ")}`);
@@ -61,7 +72,6 @@ getConnection().then(() => {
   app.use(cors(corsOptions));
   app.options("*", cors(corsOptions));
   app.use(express.json({ limit: "1mb" }));
-  app.use(express.static(path.join(process.cwd(), "public")));
 
   app.get("/", (req, res) => {
     res.status(200).json({ message: "Bienvenido a la API de Inmobiliaria" });
@@ -75,11 +85,20 @@ getConnection().then(() => {
   app.use("/api/propiedades", propiedadesrouter);
   app.use("/api/contacto", contactoRoutes);
 
+  app.use((req, res) => {
+    res.status(404).json({ message: "Recurso no encontrado" });
+  });
+
   app.use((err, req, res, next) => {
     if (err.message === "Not allowed by CORS") {
       return res.status(403).json({ message: "Origen no permitido" });
     }
-    logger.error(err.stack);
+    // Solo los AppError son mensajes pensados para el cliente. Cualquier otra cosa
+    // (driver de Mongo, Cloudinary, bugs) se loguea entera y sale como 500 genérico.
+    if (err instanceof AppError) {
+      return res.status(err.status).json({ message: err.message });
+    }
+    logger.error(`${req.method} ${req.originalUrl} -> ${err.stack || err}`);
     res.status(500).json({ message: "Error interno del servidor" });
   });
 
