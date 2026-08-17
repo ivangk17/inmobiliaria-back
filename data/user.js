@@ -31,12 +31,20 @@ export async function addUser(user) {
     throw new Error("El email ya está registrado");
   }
 
-  user.password = await bcryptjs.hash(user.password, 10);
+  // Whitelist explícita: nunca insertar req.body directo (mass assignment).
+  // Todos los usuarios del backoffice son admins hoy.
+  const data = {
+    name: user.name.trim(),
+    email: user.email,
+    password: await bcryptjs.hash(user.password, 10),
+    role: "admin",
+    createdAt: new Date(),
+  };
 
   const result = await clientmongo
     .db(DATABASE)
     .collection(USERS_COLECCTION)
-    .insertOne(user);
+    .insertOne(data);
 
   return result;
 }
@@ -69,7 +77,7 @@ export async function findByCredential(email, password) {
 
 export async function generateAuthToken(user) {
   const token = await jwt.sign(
-    { _id: user._id, email: user.email },
+    { _id: user._id, email: user.email, role: user.role },
     process.env.JWT_SECRET,
     { expiresIn: "3h" }
   );

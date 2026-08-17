@@ -17,20 +17,27 @@ if (missingEnvVars.length > 0) {
   process.exit(1);
 }
 
+if (process.env.JWT_SECRET.length < 32) {
+  logger.error("JWT_SECRET es demasiado corto: se requieren al menos 32 caracteres. Generar con: openssl rand -base64 48");
+  process.exit(1);
+}
+
 getConnection().then(() => {
   const PORT = process.env.PORT || 3000;
   const app = express();
 
+  // Los orígenes de producción se configuran en ALLOWED_ORIGINS (separados por comas).
+  // localhost queda fijo para desarrollo.
   const allowedOrigins = [
     "http://localhost:3000",
     "http://localhost:3001",
-    "https://inmobiliaria-front-gt1cayrc7-ivangk17s-projects.vercel.app",
-    "https://inmobiliaria-front-nu.vercel.app",
-    "https://inmobiliaria-front-md3ou7c39-ivangk17s-projects.vercel.app",
-    "https://fiorejfolinopropiedades.vercel.app",
-    "https://www.fiorejfolinopropiedades.ar",
+    ...(process.env.ALLOWED_ORIGINS || "").split(",").map((origin) => origin.trim()),
     process.env.FRONTEND_URL,
   ].filter(Boolean);
+
+  if (!process.env.ALLOWED_ORIGINS) {
+    logger.warn("ALLOWED_ORIGINS no está configurada: solo se permitirán orígenes de localhost");
+  }
 
   const corsOptions = {
     origin: (origin, callback) => {
@@ -45,6 +52,10 @@ getConnection().then(() => {
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
   };
+
+  // Render pone un proxy delante: sin esto req.ip es la IP del proxy para todos
+  // y los rate limiters comparten un único bucket global.
+  app.set("trust proxy", 1);
 
   app.use(helmet());
   app.use(cors(corsOptions));

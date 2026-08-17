@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "PowerShell(Get-ChildItem -Path \"D:\\\\PROYECTOS\\\\INMOBILIARIA\\\\inmobiliaria-front\\\\src\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" })",
-      "Bash(Select-String -Pattern \"logo|Logo|Image|width|height|h-\")"
+      "Bash(Select-String -Pattern \"logo|Logo|Image|width|height|h-\")",
+      "Bash(awk -F= '{print $1\" len=\"length\\($2\\)}' .env)",
+      "Bash(npm audit *)",
+      "Bash(npm outdated *)",
+      "Bash(echo \"\\(exit $?\\)\")"
     ]
   }
 }

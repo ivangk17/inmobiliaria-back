@@ -19,10 +19,15 @@ const registerGuard = (req, res, next) => {
   if (process.env.ALLOW_OPEN_REGISTER === "true") {
     return next();
   }
-  return authMiddleware(req, res, next);
+  return authMiddleware(req, res, () => {
+    if (req.user?.role !== "admin") {
+      return res.status(403).json({ message: "Se requieren permisos de administrador" });
+    }
+    next();
+  });
 };
 
-usersRouter.post("/register", registerGuard, async (req, res) => {
+usersRouter.post("/register", loginLimiter, registerGuard, async (req, res) => {
   try {
     const result = await addUser(req.body);
     res.send(result);
