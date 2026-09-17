@@ -87,7 +87,7 @@ router.post("/", contactLimiter, async (req, res) => {
     const safeMessage = escapeHtml(message);
 
     const { error: sendError } = await getResend().emails.send({
-      from: process.env.EMAIL_SENDER || "Inmobiliaria Folino <no-reply@fiorejfolinopropiedades.ar>",
+      from: process.env.EMAIL_SENDER || "Inmobiliaria Folino <no-reply@fiorejfolinopropiedades.com.ar>",
       to: [process.env.EMAIL_RECEIVER],
       subject: `Nuevo mensaje de ${safeName}`,
       text: `Nombre: ${name}\nCorreo: ${email}\nTeléfono: ${telefono}\nMensaje: ${message}`,
